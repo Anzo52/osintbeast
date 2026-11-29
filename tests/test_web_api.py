@@ -173,15 +173,16 @@ def test_operator_can_launch_and_read_runs_and_results(api_server, monkeypatch):
     assert results["results"][0]["result"] == "checked person@example.com"
 
 
-def test_result_api_uses_bounded_redaction_defaults(api_server):
+def test_result_api_preserves_findings_and_uses_bounded_defaults(api_server):
     database.save_tool_result("holehe", "alice", "z" * 20000)
-    database.save_tool_result("holehe", "x" * 4097, "report")
+    database.save_tool_result("holehe", "x" * 4097, "report for x" * 4000)
 
     status, payload = send_request(
         api_server, "GET", "/api/results", token=VIEWER_TOKEN
     )
 
     assert status == 200
-    assert payload["results"][0]["result"] == "[redacted]"
+    assert payload["results"][0]["result"].startswith("report for x")
+    assert payload["results"][0]["result"].endswith("… [truncated]")
     assert payload["results"][1]["result"] == "z" * (16384 - 13) + "… [truncated]"
     assert all(row["query"] == "[redacted]" for row in payload["results"])

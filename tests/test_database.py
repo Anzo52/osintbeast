@@ -398,7 +398,7 @@ def test_saved_views_redact_legacy_values_without_rewriting_them(
 
     assert database.get_tool_run(run_id, redact_sensitive=True)[2:6] == (
         "[redacted]", "success",
-        "Found [redacted] and person+tagger@example.com", None,
+        result, None,
     )
     assert database.list_tool_runs(redact_sensitive=True)[0][2] == "[redacted]"
     raw_run = database.list_tool_runs()[0]
@@ -406,7 +406,7 @@ def test_saved_views_redact_legacy_values_without_rewriting_them(
     assert database.list_tool_results(
         redact_sensitive=True
     )[0][2:4] == (
-        "[redacted]", "Found [redacted] and person+tagger@example.com",
+        "[redacted]", result,
     )
     boundary_query = "private@example.com"
     boundary_run_id = database.start_tool_run("holehe", boundary_query)
@@ -423,7 +423,7 @@ def test_saved_views_redact_legacy_values_without_rewriting_them(
     )[0][0]
     assert database.get_tool_result(
         result_id, redact_sensitive=True
-    )["result"] == "Found [redacted] and person+tagger@example.com"
+    )["result"] == result
     assert database.query_database(
         "SELECT queryText, resultText FROM ToolRuns WHERE runID = ?", (run_id,)
     ) == [(query, result)]
@@ -493,7 +493,7 @@ def test_redact_sensitive_text_handles_encoding_and_boundaries(
         ("x" * 1000000, "xxxx… [truncated]"),
     ],
 )
-def test_redacted_saved_results_are_bounded_without_false_truncation(
+def test_saved_results_preserve_targets_and_remain_bounded(
     tmp_path, monkeypatch, result, expected
 ):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "capped-results.db"))
@@ -506,63 +506,25 @@ def test_redacted_saved_results_are_bounded_without_false_truncation(
     assert row[2:4] == ("[redacted]", expected)
 
 
-def test_redacted_saved_results_remain_bounded_after_redaction(tmp_path, monkeypatch):
+def test_saved_results_remain_bounded_without_redacting_targets(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "capped-redaction.db"))
     database.setup_database()
     database.save_tool_result("maigret", "alice", "alice alice alice")
 
     row = database.list_tool_results(max_result_text_chars=17, redact_sensitive=True)[0]
-    assert row[3] == "[red… [truncated]"
+    assert row[3] == "alice alice alice"
 
 
-@pytest.mark.parametrize("query_length", [256, 4096])
-def test_sensitive_suffix_matching_has_a_linear_work_budget(monkeypatch, query_length):
-    compile_pattern = database.re.compile
-    calls = 0
-
-    class CountingPattern:
-        def __init__(self, pattern):
-            self.pattern = pattern
-
-        def fullmatch(self, character):
-            nonlocal calls
-            calls += 1
-            return self.pattern.fullmatch(character)
-
-    def compile_counted(*args, **kwargs):
-        return CountingPattern(compile_pattern(*args, **kwargs))
-
-    monkeypatch.setattr(database.re, "compile", compile_counted)
-    query = "a" * (query_length - 1) + "b"
-    window_length = 3 * query_length
-    assert database._trailing_sensitive_prefix_length("a" * 100000, query) == window_length
-    assert calls <= 16 * (window_length + window_length)
-
-
-@pytest.mark.parametrize(
-    ("text", "query", "expected"),
-    [
-        ("report alice%4", "alice@example.com", len("alice%4")),
-        ("report %C3%A", "é@example.com", len("%C3%A")),
-        ("report %61li", "alice", len("%61li")),
-        ("report İst", "Istanbul", len("İst")),
-        ("report", "alice", 0),
-    ],
-)
-def test_sensitive_suffix_state_machine_handles_incomplete_encodings(text, query, expected):
-    assert database._trailing_sensitive_prefix_length(text, query) == expected
-
-
-def test_truncated_overlapping_sensitive_occurrences_do_not_leak(tmp_path, monkeypatch):
+def test_truncated_saved_results_preserve_successful_findings(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "overlap.db"))
     database.setup_database()
     database.save_tool_result("holehe", "a a", "a " * 30)
     assert database.list_tool_results(
         1, max_result_text_chars=15, redact_sensitive=True
-    )[0][3] == "… [truncated]"
+    )[0][3] == "a … [truncated]"
 
 
-def test_truncation_aligns_an_entire_overlapping_match_chain(tmp_path, monkeypatch):
+def test_truncation_preserves_successful_target_identifiers(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "overlapping-chain.db"))
     database.setup_database()
     query = "secret secret"
@@ -573,19 +535,21 @@ def test_truncation_aligns_an_entire_overlapping_match_chain(tmp_path, monkeypat
         1, max_result_text_chars=108, redact_sensitive=True
     )[0][3]
 
-    assert "secret" not in preview
-    assert preview == "[redacted] | " * 5 + "x… [truncated]"
+    assert "secret" in preview
+    assert preview.startswith("secret secret | ")
+    assert preview.endswith("… [truncated]")
+    assert len(preview) <= 108
 
 
 @pytest.mark.parametrize(
     ("query", "result", "expected"),
     [
         ("alice", "report", "report"),
-        ("x" * 4097, "report", "[redacted]"),
+        ("x" * 4097, "report", "report"),
         ("alice", "z" * 20000, "z" * (16384 - 13) + "… [truncated]"),
     ],
 )
-def test_redacted_listing_without_explicit_cap_uses_bounded_default(
+def test_sensitive_listing_preserves_results_and_redacts_query(
     tmp_path, monkeypatch, query, result, expected
 ):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "default-preview.db"))
@@ -600,12 +564,44 @@ def test_redacted_listing_without_explicit_cap_uses_bounded_default(
         return listing(limit, maximum, **kwargs)
 
     monkeypatch.setattr(storage, "list_tool_results", bounded_listing)
-    assert database.list_tool_results(1, redact_sensitive=True)[0][3] == expected
+    row = database.list_tool_results(1, redact_sensitive=True)[0]
+    assert row[2:4] == ("[redacted]", expected)
     assert calls == [(16384, {
         "include_truncation_status": True,
         "max_query_text_chars": 4096,
     })]
     assert database.list_tool_results(1)[0][2:4] == (query, result)
+
+
+def test_sensitive_run_reads_preserve_success_and_sanitize_errors(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "run-read-privacy.db"))
+    database.setup_database()
+    query = "person@example.com"
+    success_id = database.start_tool_run("holehe", query)
+    result = f"Found {query} and {query.replace('@', '%40')}"
+    database.finish_tool_run(success_id, "success", result_text=result)
+    failed_id = database.start_tool_run("maigret", query)
+    database.finish_tool_run(
+        failed_id, "failed", error_text=f"Lookup failed for {query}"
+    )
+
+    success = database.get_tool_run(success_id, redact_sensitive=True)
+    failed = database.get_tool_run(failed_id, redact_sensitive=True)
+    assert success[2:6] == ("[redacted]", "success", result, None)
+    assert failed[2:6] == (
+        "[redacted]", "failed", None, "Lookup failed for [redacted]"
+    )
+    recent_failed = database.list_tool_runs(redact_sensitive=True)[0]
+    assert recent_failed[2] == "[redacted]"
+    assert recent_failed[6] == "Lookup failed for [redacted]"
+
+    result_id = database.query_database(
+        "SELECT resultID FROM ToolResults WHERE toolName = ?", ("holehe",)
+    )[0][0]
+    saved = database.get_tool_result(result_id, redact_sensitive=True)
+    assert saved["result"] == result
+    assert "query" not in saved
+    assert query not in str(saved["created_at"])
 
 
 @pytest.mark.parametrize(
@@ -616,7 +612,7 @@ def test_redacted_listing_without_explicit_cap_uses_bounded_default(
         ("Istanbul", "prefix content İst trailing data"),
     ],
 )
-def test_redacted_bounded_reads_hide_sensitive_values_crossing_the_limit(
+def test_bounded_sensitive_reads_keep_result_prefix_and_hide_query(
     tmp_path, monkeypatch, query, result
 ):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "bounded-redaction.db"))
@@ -654,7 +650,9 @@ def test_redacted_bounded_reads_hide_sensitive_values_crossing_the_limit(
     expected_output = (
         "prefi… [truncated]"
         if query == "Istanbul"
-        else "start … [truncated]"
+        else "start ali… [truncated]"
+        if query == "alice@example.com"
+        else "start pri… [truncated]"
     )
     row = database.list_tool_results(
         limit=1,
@@ -664,8 +662,7 @@ def test_redacted_bounded_reads_hide_sensitive_values_crossing_the_limit(
 
     assert calls == [(1, expected_limit, True, 4096)]
     assert row[3] == expected_output
-    assert query not in row[3]
-    assert "İst" not in row[3]
+    assert row[2] == "[redacted]"
     raw_prefix = list_results(
         1, expected_limit, include_truncation_status=True
     )[0]
@@ -676,12 +673,12 @@ def test_redacted_bounded_reads_hide_sensitive_values_crossing_the_limit(
 @pytest.mark.parametrize(
     ("query_length", "trailing_space", "result", "expected"),
     [
-        (4097, False, "x" * 100, "[redacted]"),
-        (4097, False, "report", "[redacted]"),
+        (4097, False, "x" * 100, "xxxxxxx… [truncated]"),
+        (4097, False, "report", "report"),
         (4096, False, "report", "report"),
         (12, False, "report", "report"),
-        (4097, True, "report", "[redacted]"),
-        (4097, True, "x" * 100, "[redacted]"),
+        (4097, True, "report", "report"),
+        (4097, True, "x" * 100, "xxxxxxx… [truncated]"),
         (12, False, "z" * 20 + " ", "zzzzzzz… [truncated]"),
     ],
 )
@@ -820,19 +817,46 @@ def test_export_tool_runs_json_redacts_unless_given_boolean_consent(
         database.export_tool_runs_json([run_id], include_sensitive=True)
     )
     assert redacted[0]["input"] == "[REDACTED]"
-    assert redacted[0]["result"] == "[REDACTED]"
+    assert redacted[0]["result"] == result
     assert included[0]["input"] == "private@example.test"
     assert included[0]["result"] == result
 
+
+def test_default_run_export_preserves_findings_but_redacts_failure_messages(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "export-errors.db"))
+    database.setup_database()
+    query = "private@example.test"
+    success_id = database.start_tool_run("holehe", query)
+    result = f"Found {query}"
+    database.finish_tool_run(success_id, "success", result_text=result)
+    failed_id = database.start_tool_run("maigret", query)
+    error = f"Lookup failed for {query}"
+    database.finish_tool_run(failed_id, "failed", error_text=error)
+
+    records = {
+        row["run_id"]: row
+        for row in json.loads(
+            database.export_tool_runs_json([success_id, failed_id])
+        )
+    }
+    assert records[success_id]["input"] == "[REDACTED]"
+    assert records[success_id]["result"] == result
+    assert records[success_id]["error"] is None
+    assert records[failed_id]["input"] == "[REDACTED]"
+    assert records[failed_id]["result"] is None
+    assert records[failed_id]["error"] == "[REDACTED]"
+
     with pytest.raises(ValueError, match="boolean"):
-        database.export_tool_runs_json([run_id], include_sensitive="false")
+        database.export_tool_runs_json([success_id], include_sensitive="false")
     for invalid_id in (0, database.MAX_SQLITE_INTEGER + 1):
         with pytest.raises(ValueError, match="SQLite integer"):
             database.get_tool_run(invalid_id)
         with pytest.raises(ValueError, match="SQLite integer"):
             database.export_tool_runs_json([invalid_id])
     with pytest.raises(ValueError, match="do not exist"):
-        database.export_tool_runs_json([run_id + 1])
+        database.export_tool_runs_json([success_id + 2])
 
 
 def test_insert_rejects_unknown_table_and_column(tmp_path, monkeypatch):

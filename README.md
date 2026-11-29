@@ -176,19 +176,20 @@ working directory. SQLite initialization creates missing tables and indexes in o
 transaction; running it again preserves existing records and recreates missing
 schema objects, including the new run-history table in existing databases. The
 initialization does not rewrite legacy records. Saved run and result views
-redact queries and matching result or error text at read time; the database
-values remain unchanged. This does not repair incompatible existing tables.
+redact query metadata and matching error text at read time, while preserving
+successful result content so findings remain interpretable. These read-time
+rules do not rewrite database values. This does not repair incompatible
+existing tables.
 
-Redacted saved-result listings (including `/api/results`) use a default
+Saved-result listings (including `/api/results`) use a default
 16,384-character result preview when no maximum is specified. SQLite and MySQL
-return bounded result prefixes and omit query text longer than 4,096 characters;
-those oversized-query results fail closed as `[redacted]`. Smaller explicit
-preview limits are supported. Truncated previews with ambiguous sensitive
-suffixes may be shorter than the limit: suffix matching has a linear work
-budget and conservatively omits the undecided window if that budget is exhausted.
-Listings with redaction disabled retain their existing uncapped behavior when
-no maximum is specified. SQL bounds data returned to the application, not the
-database engine's internal work inspecting large stored values.
+return bounded result prefixes and omit query metadata longer than 4,096
+characters; successful result content is retained regardless of query length.
+Smaller explicit preview limits are supported. Truncated previews retain the
+available result prefix and include a truncation marker. Listings with
+redaction disabled retain their existing uncapped behavior when no maximum is
+specified. SQL bounds data returned to the application, not the database
+engine's internal work inspecting large stored values.
 
 To use SQLite at a different location, set `OSINTBEAST_DB_PATH` before starting
 the application. For a source checkout, the default remains the repository-root

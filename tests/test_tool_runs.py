@@ -486,8 +486,8 @@ def test_export_tool_runs_json_escapes_content_and_handles_empty_results(
     )
 
     assert exported[0]["input"] == "[REDACTED]"
-    assert exported[0]["result"] == "[REDACTED]"
-    assert exported[1]["result"] == "[REDACTED]"
+    assert exported[0]["result"] == malformed
+    assert exported[1]["result"] == ""
     included = json.loads(
         database.export_tool_runs_json([malformed_id, empty_id], include_sensitive=True)
     )
@@ -1475,8 +1475,8 @@ def test_history_filter_renders_filtered_page(initialized_db, monkeypatch, capsy
 @pytest.mark.parametrize(
     ("consent", "expected_input", "expected_result"),
     [
-        ("", "[REDACTED]", "[REDACTED]"),
-        ("no", "[REDACTED]", "[REDACTED]"),
+        ("", "[REDACTED]", "sensitive result"),
+        ("no", "[REDACTED]", "sensitive result"),
         ("yes", "private@example.test", "sensitive result"),
     ],
 )

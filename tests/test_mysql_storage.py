@@ -308,7 +308,7 @@ def test_mysql_result_listing_keeps_full_text_within_limit(mysql_storage, monkey
     ]
 
 
-def test_mysql_result_listing_returns_bounded_raw_prefix_for_redaction(
+def test_mysql_result_listing_preserves_bounded_result_prefix(
     mysql_storage, monkeypatch
 ):
     storage, engine = mysql_storage
@@ -345,7 +345,7 @@ def test_mysql_result_listing_returns_bounded_raw_prefix_for_redaction(
     monkeypatch.setattr(database, "_get_storage", lambda: storage)
     assert database.list_tool_results(
         20, max_result_text_chars=14, redact_sensitive=True
-    )[0][3] == "… [truncated]"
+    )[0][3] == "a… [truncated]"
     statement, parameters = engine.connection.statements[-1]
     assert "SUBSTR(queryText, %s, 1)" in statement
     assert parameters == (4097, 14, 15, 4097, 20)
@@ -353,7 +353,7 @@ def test_mysql_result_listing_returns_bounded_raw_prefix_for_redaction(
     oversized_query = True
     assert database.list_tool_results(
         20, max_result_text_chars=14, redact_sensitive=True
-    )[0][3] == "[redacted]"
+    )[0][3] == "a… [truncated]"
 
 
 @pytest.mark.parametrize(
@@ -480,12 +480,12 @@ def test_mysql_rejects_executable_or_incomplete_comments(mysql_storage, statemen
 @pytest.mark.parametrize(
     ("query_length", "trailing_space", "result", "expected"),
     [
-        (4097, False, "x" * 100, "[redacted]"),
-        (4097, False, "report", "[redacted]"),
+        (4097, False, "x" * 100, "xxxxxxx… [truncated]"),
+        (4097, False, "report", "report"),
         (4096, False, "report", "report"),
         (12, False, "report", "report"),
-        (4097, True, "report", "[redacted]"),
-        (4097, True, "x" * 100, "[redacted]"),
+        (4097, True, "report", "report"),
+        (4097, True, "x" * 100, "xxxxxxx… [truncated]"),
         (12, False, "z" * 20 + " ", "zzzzzzz… [truncated]"),
     ],
 )
@@ -538,7 +538,7 @@ def test_mysql_bounded_redaction_enforces_query_limit_independently(
     ("query", "result", "expected"),
     [
         ("alice", "report", "report"),
-        ("x" * 4097, "report", "[redacted]"),
+        ("x" * 4097, "report", "report"),
         ("alice", "z" * 20000, "z" * (16384 - 13) + "… [truncated]"),
     ],
 )

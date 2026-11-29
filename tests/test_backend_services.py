@@ -16,8 +16,10 @@ def initialized_db(tmp_path, monkeypatch):
 
 
 def test_backend_services_return_recent_runs_and_saved_results(initialized_db):
-    run_id = database.start_tool_run("holehe", "person@example.com")
-    database.finish_tool_run(run_id, "success", result_text="output")
+    target = "person@example.com"
+    run_id = database.start_tool_run("holehe", target)
+    result = f"Found {target}"
+    database.finish_tool_run(run_id, "success", result_text=result)
 
     runs = backend_services.get_recent_tool_runs()
     results = backend_services.get_saved_tool_results()
@@ -31,7 +33,7 @@ def test_backend_services_return_recent_runs_and_saved_results(initialized_db):
     assert results
     assert results[0].tool_name == "holehe"
     assert results[0].query_text == "[redacted]"
-    assert results[0].result_text == "output"
+    assert results[0].result_text == result
     assert isinstance(runs[0], backend_services.RecentToolRun)
     assert isinstance(results[0], backend_services.SavedToolResult)
 
