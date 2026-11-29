@@ -1183,7 +1183,7 @@ except KeyboardInterrupt:
                 pass
 
 
-def test_sensitive_json_redaction_preserves_schema_and_mixed_encoding(initialized_db):
+def test_sensitive_json_result_preserves_target_and_schema(initialized_db):
     sensitive_value = "person/name@example.com"
     result = json.dumps(
         [
@@ -1214,7 +1214,7 @@ def test_sensitive_json_redaction_preserves_schema_and_mixed_encoding(initialize
     }
 
 
-def test_short_username_redaction_preserves_numeric_json_fields(initialized_db):
+def test_short_username_result_preserves_numeric_target(initialized_db):
     result = json.dumps(
         [
             {
