@@ -301,6 +301,13 @@ Statuses are `running`, `success`, `failed`, or `timed_out`. Interruption or a
 storage failure can leave a `running` record; a storage error does not imply
 that a scan did not run. Clients should not automatically retry such requests.
 
+Synchronous sensitive runs have a parent-side 315-second deadline, allowing
+the integrations' 300-second limits to report their own timeout messages.
+On POSIX, cleanup kills the worker's process group; descendants that create a
+new session or process group can escape that cleanup. On other platforms only
+the worker itself is stopped. Serialization and process startup run in the
+parent and are not preemptible by this deadline.
+
 ### `GET /runs/<run_id>`
 
 The positive integer ID identifies the same persisted run returned by POST.

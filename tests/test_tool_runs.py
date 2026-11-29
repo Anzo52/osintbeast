@@ -7,6 +7,7 @@ import stat
 import subprocess
 import sys
 import time
+import traceback
 import warnings
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
@@ -927,6 +928,185 @@ def test_sensitive_worker_crash_is_reported_without_leaking_input(
     assert message == "Sensitive tool worker exited without returning an outcome."
     assert sensitive_value not in capfd.readouterr().err
     assert sensitive_value not in str(database.get_tool_run(1))
+
+
+def _send_test_response(connection, serialized_runner, query):
+    if os.name == "posix":
+        os.setsid()
+    connection.send_bytes(query.encode())
+    connection.close()
+
+
+def _send_partial_response(connection, serialized_runner, query):
+    if os.name == "posix":
+        os.setsid()
+    os.write(connection.fileno(), b"\x00\x00\x00\x64" + query.encode())
+    time.sleep(60)
+
+
+def _send_unredacted_response(connection, serialized_runner, query):
+    if os.name == "posix":
+        os.setsid()
+    connection.send_bytes(json.dumps(["failure", "RuntimeError", query, []]).encode())
+    connection.close()
+
+
+def _send_unredacted_unexpected(connection, serialized_runner, query):
+    if os.name == "posix":
+        os.setsid()
+    connection.send_bytes(json.dumps(["unexpected", query, query, [query]]).encode())
+    connection.close()
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        'private@example.com invalid JSON',
+        '["failure", "RuntimeError", "private@example.com", [42]]',
+        '[["private@example.com"], "x"]',
+        '["timeout", "TimeoutError", "private@example.com", "not a list"]',
+        '["result", "x", "private@example.com"]',
+    ],
+)
+def test_invalid_sensitive_ipc_is_safe(initialized_db, monkeypatch, capfd, caplog, payload):
+    monkeypatch.setattr(tool_runs, "_sensitive_runner_worker", _send_test_response)
+    status, message = tool_runs.execute_tool_run(
+        "holehe", payload, lambda _: "unused", sensitive_input=True
+    )
+    assert (status, message) == (
+        "failed", "Sensitive tool worker returned an invalid outcome."
+    )
+    assert "private@example.com" not in str(database.get_tool_run(1))
+    assert "private@example.com" not in capfd.readouterr().out + caplog.text
+
+
+def test_sensitive_ipc_error_is_redacted_again_in_parent(initialized_db, monkeypatch):
+    monkeypatch.setattr(tool_runs, "_sensitive_runner_worker", _send_unredacted_response)
+    status, message = tool_runs.execute_tool_run(
+        "holehe", "private@example.com", lambda _: "unused", sensitive_input=True
+    )
+    assert (status, message) == ("failed", "[redacted]")
+    assert "private@example.com" not in str(database.get_tool_run(1))
+
+
+def test_sensitive_unexpected_ipc_fields_are_redacted(initialized_db, monkeypatch):
+    monkeypatch.setattr(tool_runs, "_sensitive_runner_worker", _send_unredacted_unexpected)
+    secret = "private@example.com"
+    with pytest.raises(tool_runs.UnexpectedToolError) as raised:
+        tool_runs.execute_tool_run("holehe", secret, lambda _: "unused", sensitive_input=True)
+    assert secret not in "".join(traceback.format_exception(raised.value))
+    assert raised.value.remote_frames == ("[redacted]",)
+    assert secret not in str(database.get_tool_run(1))
+
+
+def test_sensitive_worker_serialization_failure_is_safe(initialized_db, capfd, caplog):
+    def fail_serialization(value):
+        def fail(*args, **kwargs):
+            raise ValueError(value)
+
+        tool_runs.json.dumps = fail
+        return "output"
+
+    secret = "private@example.com"
+    status, message = tool_runs.execute_tool_run(
+        "holehe", secret, fail_serialization, sensitive_input=True
+    )
+    assert (status, message) == (
+        "failed", "Sensitive tool worker exited without returning an outcome."
+    )
+    assert secret not in str(database.get_tool_run(1))
+    captured = capfd.readouterr()
+    assert secret not in captured.out + captured.err + caplog.text
+
+
+@pytest.mark.skipif(os.name != "posix", reason="raw pipe framing requires POSIX")
+def test_partial_sensitive_ipc_cannot_block_past_timeout(initialized_db, monkeypatch):
+    monkeypatch.setattr(tool_runs, "_SENSITIVE_RUNNER_TIMEOUT_SECONDS", 1.5)
+    monkeypatch.setattr(tool_runs, "_sensitive_runner_worker", _send_partial_response)
+    start = time.monotonic()
+    status, message = tool_runs.execute_tool_run(
+        "holehe", "private@example.com", lambda _: "unused", sensitive_input=True
+    )
+    assert time.monotonic() - start < 5
+    assert (status, message) == ("timed_out", "holehe exceeded its time limit.")
+    assert database.get_tool_run(1)[3] == "timed_out"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="requires Linux process state")
+@pytest.mark.parametrize("hangs", [True, False])
+def test_sensitive_worker_and_descendant_are_stopped(
+    initialized_db, monkeypatch, tmp_path, hangs
+):
+    marker = tmp_path / "pids"
+    monkeypatch.setattr(tool_runs, "_SENSITIVE_RUNNER_TIMEOUT_SECONDS", 2)
+
+    def hang(_):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        marker.write_text(f"{os.getpid()} {child.pid}")
+        if hangs:
+            time.sleep(60)
+        return "finished"
+
+    start = time.monotonic()
+    status, message = tool_runs.execute_tool_run(
+        "holehe", "private@example.com", hang, sensitive_input=True
+    )
+    assert time.monotonic() - start < 6
+    if hangs:
+        assert (status, message) == ("timed_out", "holehe exceeded its time limit.")
+        assert database.get_tool_run(1)[3:6] == ("timed_out", None, message)
+    else:
+        assert (status, message) == ("success", "finished")
+    worker_pid, child_pid = map(int, marker.read_text().split())
+    for pid in (worker_pid, child_pid):
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                with open(f"/proc/{pid}/stat", encoding="utf-8") as stream:
+                    state = stream.read().split(") ", 1)[1][0]
+            except FileNotFoundError:
+                break
+            if state == "Z":
+                break
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+
+
+@pytest.mark.parametrize("failure", ["serialize", "start"])
+def test_sensitive_startup_failures_are_safe(initialized_db, monkeypatch, capfd, caplog, failure):
+    secret = "private@example.com"
+    if failure == "serialize":
+        monkeypatch.setattr(tool_runs.cloudpickle, "dumps", Mock(side_effect=ValueError(secret)))
+    else:
+        context = tool_runs.multiprocessing.get_context("spawn")
+        process = Mock(pid=None)
+        process.start.side_effect = ValueError(secret)
+        monkeypatch.setattr(context, "Process", Mock(return_value=process))
+        monkeypatch.setattr(tool_runs.multiprocessing, "get_context", lambda _: context)
+
+    with pytest.raises(RuntimeError) as raised:
+        tool_runs._run_sensitive_runner("holehe", lambda _: "x", secret)
+    assert secret not in "".join(traceback.format_exception(raised.value))
+    assert raised.value.__context__ is None
+    status, message = tool_runs.execute_tool_run(
+        "holehe", secret, lambda _: "x", sensitive_input=True
+    )
+    assert (status, message) == ("failed", "Could not isolate sensitive tool runner.")
+    assert secret not in str(database.get_tool_run(1))
+    captured = capfd.readouterr()
+    assert secret not in captured.out + captured.err + caplog.text
+
+
+@pytest.mark.parametrize("tool", ["holehe", "maigret", "helix", "sherlock"])
+def test_sensitive_integration_timeout_message_is_preserved(initialized_db, tool):
+    def fail(value):
+        raise TimeoutError(f"{tool} timed out for {value}")
+
+    status, message = tool_runs.execute_tool_run(
+        tool, "private@example.com", fail, sensitive_input=True
+    )
+    assert (status, message) == ("timed_out", f"{tool} timed out for [redacted]")
+    assert database.get_tool_run(1)[3:6] == ("timed_out", None, message)
 
 
 def test_sensitive_sherlock_runs_preserve_worker_capacity(initialized_db, monkeypatch):

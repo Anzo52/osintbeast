@@ -4,9 +4,11 @@ import logging
 import multiprocessing
 import multiprocessing.connection
 import os
+import queue
 import signal
 import sys
 import threading
+import time
 import traceback
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -17,6 +19,8 @@ from data.utils import database
 
 REDACTED = "[redacted]"
 _LOG = logging.getLogger(__name__)
+_SENSITIVE_RUNNER_TIMEOUT_SECONDS = 315
+_SENSITIVE_WORKER_JOIN_SECONDS = 1
 
 
 @contextmanager
@@ -146,47 +150,94 @@ def _sensitive_sherlock_slot(tool_name):
         _WORKER_SLOTS.release()
 
 
-def _run_sensitive_runner(tool_name, runner, query_text):
-    context = multiprocessing.get_context("spawn")
+def _read_sensitive_response(receiver, responses):
+    # poll() alone cannot bound recv_bytes() after a partial frame arrives.
     try:
-        serialized_runner = cloudpickle.dumps(runner)
-    except Exception as exc:
-        raise RuntimeError("Could not isolate sensitive tool runner.") from exc
-    receiver, sender = context.Pipe(duplex=False)
-    process = context.Process(
-        target=_sensitive_runner_worker,
-        args=(sender, serialized_runner, query_text),
-        name="sensitive-tool-run",
-    )
-    try:
-        process.start()
-        sender.close()
+        responses.put((True, receiver.recv_bytes(0x7FFFFFFF)))
+    except Exception:  # noqa: BLE001 - never expose IPC exceptions to the caller.
+        responses.put((False, None))
+
+
+def _stop_sensitive_worker(process):
+    if process is None or process.pid is None:
+        return
+    if os.name == "posix":
         try:
-            response = json.loads(receiver.recv_bytes(0x7FFFFFFF))
-        except EOFError as exc:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    if process.is_alive():
+        process.kill()
+    process.join(timeout=_SENSITIVE_WORKER_JOIN_SECONDS)
+
+
+def _run_sensitive_runner(tool_name, runner, query_text):
+    deadline = time.monotonic() + _SENSITIVE_RUNNER_TIMEOUT_SECONDS
+    receiver = sender = process = None
+    try:
+        setup_failed = False
+        try:
+            serialized_runner = cloudpickle.dumps(runner)
+            context = multiprocessing.get_context("spawn")
+            receiver, sender = context.Pipe(duplex=False)
+            process = context.Process(
+                target=_sensitive_runner_worker,
+                args=(sender, serialized_runner, query_text),
+                name="sensitive-tool-run",
+            )
+            process.start()
+            sender.close()
+            responses = queue.Queue(maxsize=1)
+            reader = threading.Thread(
+                target=_read_sensitive_response, args=(receiver, responses), daemon=True
+            )
+            reader.start()
+        except Exception:
+            setup_failed = True
+        if setup_failed:
+            raise RuntimeError("Could not isolate sensitive tool runner.")
+        timed_out = False
+        try:
+            received, payload = responses.get(timeout=max(0, deadline - time.monotonic()))
+        except queue.Empty:
+            timed_out = True
+        if timed_out or time.monotonic() >= deadline:
+            raise TimeoutError(
+                _redact_sensitive_value(
+                    f"{tool_name} exceeded its time limit.", query_text
+                )
+            )
+        if not received:
             raise RuntimeError(
                 "Sensitive tool worker exited without returning an outcome."
-            ) from exc
+            )
+        invalid_json = False
+        try:
+            response = json.loads(payload)
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            invalid_json = True
+        if invalid_json:
+            raise RuntimeError("Sensitive tool worker returned an invalid outcome.")
     finally:
-        receiver.close()
-        sender.close()
-        if process.pid is not None:
-            process.join(timeout=1)
-            if process.is_alive():
-                if os.name == "posix":
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        process.terminate()
-                else:
-                    process.terminate()
-            process.join()
-    if not isinstance(response, list) or not response:
+        cleanup_failed = False
+        try:
+            try:
+                _stop_sensitive_worker(process)
+            finally:
+                if receiver is not None:
+                    receiver.close()
+                if sender is not None:
+                    sender.close()
+        except Exception:
+            cleanup_failed = True
+        if cleanup_failed:
+            raise RuntimeError("Could not clean up sensitive tool worker.") from None
+    if not isinstance(response, list) or not response or not isinstance(response[0], str):
         raise RuntimeError("Sensitive tool worker returned an invalid outcome.")
     if response[0] == "result" and len(response) == 2 and isinstance(response[1], str):
         return response[1]
     if response == ["non_text"]:
-        raise RuntimeError(f"{tool_name} returned non-text output.")
+        raise RuntimeError(_redact_sensitive_value(f"{tool_name} returned non-text output.", query_text))
     if response == ["interrupt"]:
         raise KeyboardInterrupt
     if len(response) != 4 or response[0] not in {
@@ -194,8 +245,16 @@ def _run_sensitive_runner(tool_name, runner, query_text):
     }:
         raise RuntimeError("Sensitive tool worker returned an invalid outcome.")
     _, exception_type, message, remote_frames = response
-    if not isinstance(exception_type, str) or not isinstance(message, str):
+    if (
+        not isinstance(exception_type, str)
+        or not isinstance(message, str)
+        or not isinstance(remote_frames, list)
+        or not all(isinstance(frame, str) for frame in remote_frames)
+    ):
         raise RuntimeError("Sensitive tool worker returned an invalid outcome.")  # noqa: TRY004
+    exception_type = _redact_sensitive_value(exception_type, query_text)
+    message = _redact_sensitive_value(message, query_text)
+    remote_frames = [_redact_sensitive_value(frame, query_text) for frame in remote_frames]
     if response[0] == "timeout":
         raise TimeoutError(message or f"Tool exceeded its time limit ({exception_type}).")
     if response[0] == "failure":
@@ -207,7 +266,7 @@ def _run_sensitive_runner(tool_name, runner, query_text):
         }.get(exception_type, RuntimeError)
         raise error(message or f"Tool failed ({exception_type}).")
     raise UnexpectedToolError(
-        f"{tool_name} failed unexpectedly ({exception_type}).",
+        _redact_sensitive_value(f"{tool_name} failed unexpectedly ({exception_type}).", query_text),
         remote_frames=remote_frames,
     )
 
