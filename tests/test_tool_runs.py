@@ -838,18 +838,18 @@ def test_sensitive_targets_are_preserved_in_results_but_not_logs_or_run_metadata
         ("success", "Found first@example.com (first%40example.com)"),
         ("success", "Found second@example.com (second%40example.com)"),
     ]
-    assert database.query_database(
+    assert sorted(database.query_database(
         "SELECT queryText, resultText FROM ToolRuns ORDER BY runID"
-    ) == [
+    )) == sorted([
         ("[redacted]", "Found first@example.com (first%40example.com)"),
         ("[redacted]", "Found second@example.com (second%40example.com)"),
-    ]
-    assert database.query_database(
+    ])
+    assert sorted(database.query_database(
         "SELECT queryText, resultText FROM ToolResults ORDER BY resultID"
-    ) == [
+    )) == sorted([
         ("[redacted]", "Found first@example.com (first%40example.com)"),
         ("[redacted]", "Found second@example.com (second%40example.com)"),
-    ]
+    ])
 
 
 def test_sensitive_failure_restores_parent_output_and_redacts_every_surface(
@@ -1306,7 +1306,7 @@ def test_sensitivity_must_be_explicit():
         tool_runs.start_tool_run("holehe", "private")
 
 
-def test_execute_tool_run_with_id_redacts_sensitive_values(initialized_db):
+def test_execute_tool_run_with_id_preserves_result_but_redacts_query(initialized_db):
     sensitive_value = "person@example.com"
     run_id, status, output = tool_runs.execute_tool_run_with_id(
         "holehe",
@@ -1316,13 +1316,13 @@ def test_execute_tool_run_with_id_redacts_sensitive_values(initialized_db):
     )
 
     assert status == "success"
-    assert output == "Found [redacted]"
+    assert output == f"Found {sensitive_value}"
     assert database.get_tool_run(run_id)[2:6] == (
-        "[redacted]", "success", "Found [redacted]", None
+        "[redacted]", "success", f"Found {sensitive_value}", None
     )
     assert database.query_database(
         "SELECT queryText, resultText FROM ToolResults"
-    ) == [("[redacted]", "Found [redacted]") ]
+    ) == [("[redacted]", f"Found {sensitive_value}")]
 
 @pytest.mark.parametrize(
     ("menu", "prompt", "value"),

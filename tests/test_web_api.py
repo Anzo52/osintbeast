@@ -157,7 +157,7 @@ def test_operator_can_launch_and_read_runs_and_results(api_server, monkeypatch):
         payload={"tool": "holehe", "query": "person@example.com"},
     )
     assert status == 201
-    assert response == {"status": "success", "result": "checked [redacted]"}
+    assert response == {"status": "success", "result": "checked person@example.com"}
 
     status, runs = send_request(api_server, "GET", "/api/runs", token=OPERATOR_TOKEN)
     assert status == 200
@@ -170,7 +170,7 @@ def test_operator_can_launch_and_read_runs_and_results(api_server, monkeypatch):
     )
     assert status == 200
     assert results["results"][0]["query"] == "[redacted]"
-    assert results["results"][0]["result"] == "checked [redacted]"
+    assert results["results"][0]["result"] == "checked person@example.com"
 
 
 def test_result_api_uses_bounded_redaction_defaults(api_server):
