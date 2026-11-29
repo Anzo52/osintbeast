@@ -19,10 +19,22 @@ recorded outcomes:
 
 | Tool | Input | Availability |
 | --- | --- | --- |
-| Holehe | Sensitive email address; in-process Python API | Included in the standard installation |
-| Maigret | Sensitive username; in-process Python API | Optional: `python -m pip install -e ".[maigret]"` |
-| Helix OSINT | Sensitive username; in-process Python API | Optional: `python -m pip install -e ".[helix]"` |
-| Sherlock | Sensitive username; in-process Python API | Optional: `python -m pip install -e ".[sherlock]"` |
+| Holehe | Sensitive email address; Python API | Included in the standard installation |
+| Maigret | Sensitive username; Python API | Optional: `python -m pip install -e ".[maigret]"` |
+| Helix OSINT | Sensitive username; Python API | Optional: `python -m pip install -e ".[helix]"` |
+| Sherlock | Sensitive username; Python API | Optional: `python -m pip install -e ".[sherlock]"` |
+
+Sensitive synchronous runs execute their Python runner in a spawned child
+process. The child discards its standard output and error and disables Python
+logging within that child; the parent keeps its own streams and logging
+configuration unchanged. Input is passed
+through process IPC, not command-line arguments; returned output and errors
+are redacted before persistence. Runners must be serializable and cannot rely
+on changes to their in-memory state being reflected in the parent. Isolation
+does not prevent a tool from explicitly writing to its own files or network
+destinations outside Python logging. On POSIX, the synchronous worker and its
+process group are terminated if its parent exits or interrupts it. Background
+Holehe runs use their existing worker process and durable outcome spool.
 
 ### Registered tools planned for integration
 
@@ -288,6 +300,13 @@ returns `201 Created`, `Location: /runs/<run_id>`, and, for example:
 Statuses are `running`, `success`, `failed`, or `timed_out`. Interruption or a
 storage failure can leave a `running` record; a storage error does not imply
 that a scan did not run. Clients should not automatically retry such requests.
+
+Synchronous sensitive runs have a parent-side 315-second deadline, allowing
+the integrations' 300-second limits to report their own timeout messages.
+On POSIX, cleanup kills the worker's process group; descendants that create a
+new session or process group can escape that cleanup. On other platforms only
+the worker itself is stopped. Serialization and process startup run in the
+parent and are not preemptible by this deadline.
 
 ### `GET /runs/<run_id>`
 
