@@ -28,8 +28,10 @@ Sensitive synchronous runs execute their Python runner in a spawned child
 process. The child discards its standard output and error and disables Python
 logging within that child; the parent keeps its own streams and logging
 configuration unchanged. Input is passed
-through process IPC, not command-line arguments; returned output and errors
-are redacted before persistence. Runners must be serializable and cannot rely
+through process IPC, not command-line arguments. Successful result content
+retains target identifiers because they are essential to interpreting OSINT
+findings; sensitive input remains redacted in run metadata, and error messages
+are sanitized before persistence. Runners must be serializable and cannot rely
 on changes to their in-memory state being reflected in the parent. Isolation
 does not prevent a tool from explicitly writing to its own files or network
 destinations outside Python logging. On POSIX, the synchronous worker and its
