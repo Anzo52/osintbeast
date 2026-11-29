@@ -164,8 +164,7 @@ def _worker(
             output = _TOOLS[tool_name][1](query)
         if not isinstance(output, str):
             raise ValueError("Tool returned an invalid result.")
-        if tool_name == "holehe":
-            output = redact_sensitive_output(output, query)
+        # Successful OSINT results must retain the target identifier.
         payload = output.encode("utf-8")
         if len(payload) > max_output_bytes:
             raise ValueError("Tool output exceeded the configured limit.")
