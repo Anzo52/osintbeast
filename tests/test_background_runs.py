@@ -232,7 +232,7 @@ def test_background_runs_redact_sensitive_input_and_output(service):
     ("prefix", "status", "field"),
     [(b"S", "success", "resultText"), (b"F", "failed", "errorText")],
 )
-def test_background_outcomes_redact_sensitive_query(
+def test_background_outcomes_preserve_success_targets_and_redact_errors(
     service, monkeypatch, prefix, status, field
 ):
     sensitive_value = "person@example.com"
@@ -245,14 +245,18 @@ def test_background_outcomes_redact_sensitive_query(
     run = wait_for_run(service, run_id)
 
     assert run["status"] == status
-    assert run[field] == "lookup result for [redacted]"
+    expected = (
+        f"lookup result for {query}" if status == "success"
+        else "lookup result for [redacted]"
+    )
+    assert run[field] == expected
     assert database.query_database(
         "SELECT queryText, resultText, errorText FROM ToolRuns WHERE runID = ?",
         (run_id,),
     ) == [(
         "[redacted]",
-        "lookup result for [redacted]" if status == "success" else None,
-        "lookup result for [redacted]" if status == "failed" else None,
+        expected if status == "success" else None,
+        expected if status == "failed" else None,
     )]
 
 
