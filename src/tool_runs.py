@@ -18,7 +18,6 @@ import cloudpickle
 
 from data.utils import database
 
-REDACTED = "[redacted]"
 _LOG = logging.getLogger(__name__)
 _SENSITIVE_RUNNER_TIMEOUT_SECONDS = 315
 _SENSITIVE_WORKER_JOIN_SECONDS = 1
@@ -261,7 +260,7 @@ def _run_sensitive_runner(tool_name, runner, query_text):
 def start_tool_run(
     tool_name: str, query_text: str, *, sensitive_input: bool = False
 ):
-    """Create a run record, redacting its input when it is sensitive."""
+    """Create a run record with the original submitted input."""
     if not isinstance(sensitive_input, bool):
         raise TypeError("sensitive_input must be a boolean.")
     stored_query = query_text
@@ -414,8 +413,6 @@ def _run_tool_and_persist(
         return "timed_out", message
     except (RuntimeError, OSError, ImportError, ValueError) as exc:
         message = str(exc) or f"{tool_name} failed ({type(exc).__name__})."
-        if sensitive_input:
-            message = _redact_sensitive_value(message, query_text)
         database.finish_tool_run(run_id, "failed", error_text=message)
         return "failed", message
     except Exception as exc:
