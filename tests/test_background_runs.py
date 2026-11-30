@@ -211,20 +211,20 @@ def test_background_outcomes_are_persisted(service, query, status, text):
     run_id = service.submit("maigret", query)
     run = wait_for_run(service, run_id)
     assert run["status"] == status
-    expected_text = text.replace(query, "[redacted]")
+    expected_text = text
     assert run["resultText" if status == "success" else "errorText"] == expected_text
     assert run["finishedAt"] is not None
     assert len(database.list_tool_results()) == (1 if status == "success" else 0)
 
 
-def test_background_runs_redact_sensitive_input_but_preserve_result(service):
+def test_background_runs_preserve_original_input_and_result(service):
     sensitive_value = "person@example.com"
     run = wait_for_run(service, service.submit("holehe", sensitive_value))
 
-    assert run["queryText"] == "[redacted]"
+    assert run["queryText"] == sensitive_value
     assert run["resultText"] == "output"
     assert database.list_tool_results()[0][2:4] == (
-        "[redacted]", "output"
+        sensitive_value, "output"
     )
 
 
@@ -232,7 +232,7 @@ def test_background_runs_redact_sensitive_input_but_preserve_result(service):
     ("prefix", "status", "field"),
     [(b"S", "success", "resultText"), (b"F", "failed", "errorText")],
 )
-def test_background_outcomes_preserve_success_targets_and_redact_errors(
+def test_background_outcomes_preserve_inputs_and_results(
     service, monkeypatch, prefix, status, field
 ):
     sensitive_value = "person@example.com"
@@ -247,14 +247,14 @@ def test_background_outcomes_preserve_success_targets_and_redact_errors(
     assert run["status"] == status
     expected = (
         f"lookup result for {query}" if status == "success"
-        else "lookup result for [redacted]"
+        else f"lookup result for {query}"
     )
     assert run[field] == expected
     assert database.query_database(
         "SELECT queryText, resultText, errorText FROM ToolRuns WHERE runID = ?",
         (run_id,),
     ) == [(
-        "[redacted]",
+        query,
         expected if status == "success" else None,
         expected if status == "failed" else None,
     )]
@@ -269,7 +269,7 @@ def test_holehe_crash_without_durable_outcome_is_indeterminate(service, monkeypa
     assert run["errorText"] == (
         "Worker outcome is unknown after process termination."
     )
-    assert database.get_tool_run(run["runID"])[2] == "[redacted]"
+    assert database.get_tool_run(run["runID"])[2] == "person@example.com"
 
 
 def test_capacity_rejection_and_cancellation(service):
@@ -1019,7 +1019,7 @@ def test_isolated_background_worker_suppresses_sensitive_console_and_logs(
     ("error", "prefix"),
     [(ValueError, b"F"), (TimeoutError, b"T")],
 )
-def test_worker_redacts_sensitive_failure(monkeypatch, error, prefix):
+def test_worker_preserves_sensitive_failure_text(monkeypatch, error, prefix):
     sensitive_value = "person@example.com"
     if os.name == "posix":
         monkeypatch.setattr(os, "setsid", lambda: None)
@@ -1030,7 +1030,7 @@ def test_worker_redacts_sensitive_failure(monkeypatch, error, prefix):
     background_runs._worker(connection, "holehe", sensitive_value, 1024)
 
     runner.assert_called_once_with(sensitive_value)
-    connection.send_bytes.assert_called_once_with(prefix + b"Lookup for [redacted] failed")
+    connection.send_bytes.assert_called_once_with(prefix + b"Lookup for person@example.com failed")
     connection.close.assert_called_once()
 
 
@@ -1156,7 +1156,7 @@ os._exit(0)
         check=True,
     )
     run_id = int(process.stdout.strip())
-    assert database.get_tool_run(run_id)[2] == "[redacted]"
+    assert database.get_tool_run(run_id)[2] == "person@example.com"
     with database.connect_db() as connection:
         connection.execute(
             "UPDATE ToolRunExecutions SET leaseExpiresAt = ? WHERE runID = ?",
