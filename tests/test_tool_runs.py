@@ -10,7 +10,6 @@ import subprocess
 import sys
 import time
 import traceback
-import warnings
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
 
