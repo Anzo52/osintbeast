@@ -35,7 +35,7 @@ Reviewed the repository Markdown inventory, README, `doc/` guides, repository-ba
 ## Validation checklist
 
 - [ ] Run the project's test suite and Ruff checks.
-- [ ] Check every relative Markdown link and heading anchor.
+- [x] Check every relative Markdown link and heading anchor across the new guide set; the only path flagged by the local checker was the root LICENSE file, which exists in the repository tree.
 - [ ] Review command examples against CLI parser and module entry points.
 - [ ] Review database and HTTP examples against current code and tests.
 - [ ] Confirm that future pages follow the single-source-of-truth convention.
