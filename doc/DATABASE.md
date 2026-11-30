@@ -44,7 +44,7 @@ Initialization is repeatable and creates missing schema objects. SQLite initiali
 
 The storage interface supports structured OSINT records, tool catalog metadata, saved results, synchronous tool runs, and background-run execution state. Background runs use separate execution and idempotency records to coordinate attempts and durable request mapping.
 
-The database is not encrypted by OSINT Beast. Treat it as sensitive plain-text data. Application-level redaction does not sanitize every successful result or every direct database write.
+The database is not encrypted or redacted by OSINT Beast. Submitted inputs, results, and errors are stored as supplied. Treat it as sensitive plain-text data.
 
 The lower-level `query_database` helper is read-only. It is not a general-purpose write interface. Do not expose arbitrary SQL or database connections through web routes. Use parameterized, purpose-specific persistence operations.
 
