@@ -354,17 +354,30 @@ class BackgroundRuns:
         if idempotency_key is not None:
             key_bytes = idempotency_key.encode("ascii")
             key_hash = hashlib.sha256(key_bytes).hexdigest()
+            request_components = [tool_name, query]
+            if options:
+                request_components.append(options)
             request_hash = hmac.new(
                 key_bytes,
                 json.dumps(
-                    [tool_name, query, options or {}], ensure_ascii=False, separators=(",", ":")
+                    request_components, ensure_ascii=False, separators=(",", ":")
                 ).encode("utf-8"),
                 hashlib.sha256,
             ).hexdigest()
             fingerprint = request_hash
             existing = database.get_background_run_by_key(key_hash)
             if existing is not None:
-                if existing[1:] != (tool_name, fingerprint):
+                matches_request = existing[1:] == (tool_name, fingerprint)
+                if not matches_request and tool_name == "helix" and options == validate_options():
+                    legacy_hash = hmac.new(
+                        key_bytes,
+                        json.dumps(
+                            [tool_name, query], ensure_ascii=False, separators=(",", ":")
+                        ).encode("utf-8"),
+                        hashlib.sha256,
+                    ).hexdigest()
+                    matches_request = existing[1:] == (tool_name, legacy_hash)
+                if not matches_request:
                     raise IdempotencyConflict(
                         "Idempotency-Key was already used for a different run."
                     )
