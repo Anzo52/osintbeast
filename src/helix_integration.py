@@ -26,7 +26,7 @@ def validate_options(options=None) -> dict:
         options = {}
     if not isinstance(options, dict):
         raise ValueError("Helix options must be an object.")
-    allowed = {"sources", "nsfw", "concurrency", "include_off", "recover", "as_browser", "purpose"}
+    allowed = {"sources", "nsfw", "concurrency", "controls", "include_off", "recover", "as_browser", "purpose"}
     unknown = set(options) - allowed
     if unknown:
         raise ValueError(f"Unsupported Helix option(s): {', '.join(sorted(unknown))}.")
@@ -49,6 +49,12 @@ def validate_options(options=None) -> dict:
     elif isinstance(concurrency, bool) or not isinstance(concurrency, int) or not 1 <= concurrency <= 1000:
         raise ValueError("Helix concurrency must be an integer from 1 to 1000.")
     normalized["concurrency"] = concurrency
+    controls = options.get("controls")
+    if controls in ("", None):
+        controls = None
+    elif isinstance(controls, bool) or not isinstance(controls, int) or not 3 <= controls <= 20:
+        raise ValueError("Helix verification controls must be an integer from 3 to 20.")
+    normalized["controls"] = controls
     purpose = options.get("purpose", "")
     if not isinstance(purpose, str) or len(purpose) > 500:
         raise ValueError("Helix purpose must be text no longer than 500 characters.")
