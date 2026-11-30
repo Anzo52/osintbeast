@@ -278,7 +278,8 @@ def export_selected_runs():
     output_path = input("New JSON file path: ").strip()
     if not output_path:
         print("Export cancelled.")
-        return    try:
+        return
+    try:
         content = export_tool_runs_json(
             run_ids
         )
