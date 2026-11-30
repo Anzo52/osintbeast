@@ -6,7 +6,6 @@ from unittest.mock import Mock
 
 import pytest
 
-import checkers
 import data.utils.database as database
 import main
 import menu_utils
