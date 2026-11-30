@@ -162,7 +162,7 @@ def test_keyboard_interrupt_after_run_creation_marks_run_failed(
 @pytest.mark.parametrize("existing_run", [False, True])
 @pytest.mark.parametrize("sensitive_input", [False, True])
 def test_interrupted_runs_are_recorded(initialized_db, existing_run, sensitive_input):
-    run_id = database.start_tool_run("helix", "[redacted]") if existing_run else None
+    run_id = database.start_tool_run("helix", "private-user") if existing_run else None
 
     def interrupt(_):
         raise KeyboardInterrupt("private-user")
@@ -580,7 +580,7 @@ def test_export_reports_success_and_cleanup_warning(
 ):
     run_id = database.start_tool_run("holehe", "private")
     output_path = tmp_path / "selected.json"
-    answers = iter([str(run_id), str(output_path), "yes"])
+    answers = iter([str(run_id), str(output_path)])
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
     with monkeypatch.context() as patch:
         patch.setattr(main.os, "unlink", Mock(side_effect=PermissionError("denied")))
@@ -593,7 +593,7 @@ def test_export_reports_success_and_cleanup_warning(
     assert "Could not export runs" not in output
 
 
-def test_sensitive_export_refused_before_serialization(initialized_db, monkeypatch, tmp_path, capsys):
+def test_export_includes_original_values_on_windows(initialized_db, monkeypatch, tmp_path, capsys):
     run_id = database.start_tool_run("holehe", "private")
     output_path = tmp_path / "selected.json"
     answers = iter([str(run_id), str(output_path), "yes"])
@@ -604,8 +604,8 @@ def test_sensitive_export_refused_before_serialization(initialized_db, monkeypat
 
     main.export_selected_runs()
 
-    assert not output_path.exists()
-    assert "Sensitive exports are disabled on Windows" in capsys.readouterr().out
+    assert output_path.exists()
+    assert json.loads(output_path.read_text())[0]["input"] == "private"
 
 
 def test_history_menu_filter_handles_sqlite_errors(tmp_path, monkeypatch, capsys):
