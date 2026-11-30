@@ -809,3 +809,79 @@ def test_browser_exposes_run_id_when_startup_failure_cannot_be_saved(tmp_path, m
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_helix_options_are_advertised_and_passed_to_background_service(tmp_path, monkeypatch):
+    monkeypatch.setenv("OSINTBEAST_OPERATOR_TOKEN", OPERATOR_TOKEN)
+    monkeypatch.setenv("OSINTBEAST_VIEWER_TOKEN", VIEWER_TOKEN)
+    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "helix-options.db"))
+    database.setup_database()
+    monkeypatch.setattr(
+        web_ui,
+        "RUNNABLE_TOOLS",
+        {"helix": ("username", web_ui.validate_helix_username, web_ui.run_helix)},
+    )
+    server = web_ui.create_server("127.0.0.1", 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+    try:
+        status, tools = _request(f"{base_url}/api/tools")
+        assert status == 200
+        helix = tools[0]
+        assert helix["name"] == "helix"
+        assert {field["name"] for field in helix["options"]} == {
+            "sources", "nsfw", "concurrency", "include_off",
+            "recover", "as_browser", "purpose",
+        }
+
+        run_id = database.start_tool_run("helix", "alice")
+        submit = Mock(return_value=run_id)
+        server.run_service.submit = submit
+        options = {
+            "sources": ["wmn", "maigret"],
+            "nsfw": True,
+            "concurrency": 20,
+            "include_off": True,
+            "recover": False,
+            "as_browser": True,
+            "purpose": "authorized test",
+        }
+        status, launched = _request(
+            f"{base_url}/api/runs",
+            {"tool": "helix", "input": "alice", "options": options, "authorized": True},
+        )
+        assert status == 202
+        assert launched["input"] == "alice"
+        assert submit.call_args.kwargs["options"] == options
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_helix_options_are_validated_before_submission(tmp_path, monkeypatch):
+    monkeypatch.setenv("OSINTBEAST_OPERATOR_TOKEN", OPERATOR_TOKEN)
+    monkeypatch.setenv("OSINTBEAST_VIEWER_TOKEN", VIEWER_TOKEN)
+    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "invalid-helix-options.db"))
+    database.setup_database()
+    monkeypatch.setattr(
+        web_ui,
+        "RUNNABLE_TOOLS",
+        {"helix": ("username", web_ui.validate_helix_username, web_ui.run_helix)},
+    )
+    server = web_ui.create_server("127.0.0.1", 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        submit = Mock()
+        server.run_service.submit = submit
+        status, body = _request(
+            f"http://127.0.0.1:{server.server_port}/api/runs",
+            {"tool": "helix", "input": "alice", "options": {"concurrency": 0}, "authorized": True},
+        )
+        assert status == 400
+        assert "concurrency" in body["error"]
+        submit.assert_not_called()
+    finally:
+        server.shutdown()
+        server.server_close()
