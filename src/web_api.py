@@ -129,7 +129,7 @@ def _make_handler(tokens):
                     payload = {"runs": [dict(zip(keys, row)) for row in rows]}
                 elif self.path == "/api/results":
                     rows = database.list_tool_results(
-                        limit=100
+                        limit=100, max_result_text_chars=16_384
                     )
                     keys = ("id", "tool", "query", "result", "created_at")
                     payload = {"results": [dict(zip(keys, row)) for row in rows]}
@@ -187,6 +187,7 @@ def _make_handler(tokens):
                     tool_name,
                     query_text,
                     runner,
+                    sensitive_input=tool_name == "holehe",
                 )
             except UnexpectedToolError:
                 _LOG.exception("Unexpected sensitive tool failure")
