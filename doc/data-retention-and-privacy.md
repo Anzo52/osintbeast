@@ -53,6 +53,9 @@ close OSINT Beast and use a SQLite client that commits changes to the database:
 
 ```sql
 BEGIN;
+DELETE FROM ToolRunRequests;
+DELETE FROM ToolRunIdempotency;
+DELETE FROM ToolRunExecutions;
 DELETE FROM ToolRuns;
 DELETE FROM ToolResults;
 COMMIT;
