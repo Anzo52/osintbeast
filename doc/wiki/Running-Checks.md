@@ -56,10 +56,13 @@ visible in process listings while the command runs. Avoid direct commands when
 the target must remain confidential, and use the interactive menu with its
 default hidden-input behavior instead.
 Holehe, Maigret, Helix, and Sherlock receive sensitive input through their
-in-process Python APIs, not process arguments. Their run records use a
-`[redacted]` query; direct and URL-encoded occurrences of the input are also
-redacted from saved and displayed results and errors. Ctrl+C during a check marks
-the run as failed before exiting. A `running` record can remain after abrupt
+in-process Python APIs, not process arguments. Their run records store a
+`[redacted]` query when input redaction is enabled. Matching occurrences in
+error messages are redacted before storage and in run-history views. Successful
+result output is deliberately preserved, including the queried identifier,
+because that identifier can be essential to interpreting an OSINT finding.
+Review successful output before sharing it. Ctrl+C during a check marks the
+run as failed before exiting. A `running` record can remain after abrupt
 termination or a database-write failure. Successful outputs are
 also saved to the existing `ToolResults` table. Existing `ToolResults` rows
 are preserved but do not gain historical run statuses.
@@ -91,9 +94,11 @@ plain text in the local database; restrict its permissions and delete records
 when no longer needed. See the [local data retention and privacy guide](../data-retention-and-privacy.md)
 for exactly what is retained, how to restrict database and backup access, and
 safe practices for viewing, removing, and sharing sensitive output.
-Saved run and result views redact queries and matching result or error text
-at read time, without changing stored values. Other sensitive information may
-remain in those texts.
+Saved run-history views redact query metadata and matching error text at read
+time, without changing stored values. Successful result output is not redacted
+in run details or saved-results views and may contain the queried identifier
+or other sensitive information. Other sensitive information may also remain
+in errors. Review output before sharing it.
 
 Valid attempts are stored in `ToolRuns` with the tool, input, status (`running`,
 `success`, `failed`, or `timed_out`), and a UTC `startedAt` timestamp. A run
