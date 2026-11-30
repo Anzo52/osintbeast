@@ -231,6 +231,8 @@ INDEX_HTML = """<!doctype html>
             control.placeholder = "Use Helix default";
           }
         }
+        control.addEventListener("change", clearPendingKey);
+        control.addEventListener("input", clearPendingKey);
         label.append(control);
         container.append(label);
       }
@@ -333,7 +335,7 @@ INDEX_HTML = """<!doctype html>
             key: idempotencyKey,
             tool: submittedTool,
             fingerprint: await submissionFingerprint(
-              idempotencyKey, submittedTool, submittedInput
+              idempotencyKey, submittedTool, submittedInput, submittedOptions
             )
           };
           sessionStorage.setItem(pendingKeyName, JSON.stringify(pending));
