@@ -16,7 +16,7 @@ from background_runs import (
     StartupPersistenceError,
 )
 from data.utils import database
-from helix_integration import run_helix
+from helix_integration import run_helix, validate_options as validate_helix_options
 from helix_integration import validate_username as validate_helix_username
 from holehe_integration import run_holehe, validate_email
 from maigret_integration import run_maigret, validate_username
@@ -30,6 +30,24 @@ RUNNABLE_TOOLS = {
     "helix": ("username", validate_helix_username, run_helix),
     "sherlock": ("username", validate_sherlock_username, run_sherlock),
 }
+HELIX_OPTION_SCHEMA = [
+    {"name": "sources", "label": "Sources", "type": "select", "multiple": True,
+     "default": ["builtin"], "choices": [
+         {"value": "builtin", "label": "Built-in"},
+         {"value": "all", "label": "All sources"},
+         {"value": "wmn", "label": "WhatsMyName"},
+         {"value": "sherlock", "label": "Sherlock"},
+         {"value": "maigret", "label": "Maigret"},
+         {"value": "fediverse", "label": "Fediverse"},
+     ]},
+    {"name": "nsfw", "label": "Include NSFW sources", "type": "checkbox", "default": False},
+    {"name": "concurrency", "label": "Concurrency (blank uses Helix default)", "type": "number", "default": "", "min": 1, "max": 1000},
+    {"name": "include_off", "label": "Include disabled sites", "type": "checkbox", "default": False},
+    {"name": "recover", "label": "Retry inconclusive checks", "type": "checkbox", "default": True},
+    {"name": "as_browser", "label": "Use browser-like requests where supported", "type": "checkbox", "default": False},
+    {"name": "purpose", "label": "Purpose / reason for this scan", "type": "text", "default": ""},
+]
+
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,256}\Z")
 IDEMPOTENCY_KEY_PATTERN = re.compile(r"[A-Za-z0-9_-]{16,128}\Z")
 
@@ -118,6 +136,7 @@ INDEX_HTML = """<!doctype html>
     <select id="tool" required></select>
     <label id="input-label" for="query">Input</label>
     <input id="query" type="text" required autocomplete="off">
+    <div id="tool-options"></div>
     <p><label id="authorization"><input id="authorized" type="checkbox" required> I am authorized to run this check.</label></p>
     <button id="submit" type="submit">Launch run</button>
   </form>
@@ -135,6 +154,7 @@ INDEX_HTML = """<!doctype html>
     const inputLabel = document.querySelector("#input-label");
     const queryInput = document.querySelector("#query");
     const error = document.querySelector("#error");
+    let toolDefinitions = [];
     async function request(url, options) {
       let token = sessionStorage.getItem("osintbeastToken");
       if (!token) token = window.prompt("Enter an OSINT Beast access token:");
@@ -166,7 +186,9 @@ INDEX_HTML = """<!doctype html>
         option.dataset.input = tool.input;
         toolSelect.append(option);
       }
+      toolDefinitions = tools;
       updateInputLabel();
+      renderToolOptions();
     }
 
     function updateInputLabel() {
@@ -174,6 +196,64 @@ INDEX_HTML = """<!doctype html>
       inputLabel.textContent = input === "email" ? "Email address" : "Username";
       queryInput.type = input === "email" ? "email" : "text";
       queryInput.autocomplete = input === "email" ? "email" : "off";
+    }
+
+    function renderToolOptions() {
+      const container = document.querySelector("#tool-options");
+      container.replaceChildren();
+      const definition = toolDefinitions.find(item => item.name === toolSelect.value);
+      for (const field of (definition?.options || [])) {
+        const label = document.createElement("label");
+        label.textContent = field.label;
+        const control = document.createElement(field.type === "select" ? "select" : "input");
+        control.dataset.option = field.name;
+        if (field.type === "select") {
+          control.multiple = Boolean(field.multiple);
+          control.size = field.multiple ? Math.min(field.choices.length, 6) : 1;
+          for (const choice of field.choices) {
+            const option = document.createElement("option");
+            option.value = choice.value;
+            option.textContent = choice.label;
+            option.selected = field.multiple
+              ? field.default.includes(choice.value)
+              : field.default === choice.value;
+            control.append(option);
+          }
+        } else if (field.type === "checkbox") {
+          control.type = "checkbox";
+          control.checked = Boolean(field.default);
+        } else {
+          control.type = field.type;
+          control.value = field.default ?? "";
+          if (field.type === "number") {
+            control.min = field.min;
+            control.max = field.max;
+            control.placeholder = "Use Helix default";
+          }
+        }
+        label.append(control);
+        container.append(label);
+      }
+    }
+
+    function collectToolOptions() {
+      const options = {};
+      for (const control of document.querySelectorAll("#tool-options [data-option]")) {
+        const name = control.dataset.option;
+        if (control.tagName === "SELECT") {
+          const selected = Array.from(control.selectedOptions, item => item.value);
+          options[name] = control.multiple
+            ? (selected.includes("all") ? "all" : selected.includes("builtin") ? "builtin" : selected)
+            : selected[0];
+        } else if (control.type === "checkbox") {
+          options[name] = control.checked;
+        } else if (control.type === "number") {
+          options[name] = control.value === "" ? null : Number(control.value);
+        } else {
+          options[name] = control.value;
+        }
+      }
+      return options;
     }
 
     async function loadRuns() {
@@ -214,14 +294,15 @@ INDEX_HTML = """<!doctype html>
     function clearPendingKey() {
       sessionStorage.removeItem(pendingKeyName);
     }
-    async function submissionFingerprint(key, tool, input) {
-      const bytes = new TextEncoder().encode(JSON.stringify([key, tool, input]));
+    async function submissionFingerprint(key, tool, input, options) {
+      const bytes = new TextEncoder().encode(JSON.stringify([key, tool, input, options]));
       const digest = await crypto.subtle.digest("SHA-256", bytes);
       return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
     }
     toolSelect.addEventListener("change", () => {
       clearPendingKey();
       updateInputLabel();
+      renderToolOptions();
     });
     queryInput.addEventListener("input", clearPendingKey);
     document.querySelector("#launch").addEventListener("submit", async event => {
@@ -232,6 +313,7 @@ INDEX_HTML = """<!doctype html>
       const submittedTool = toolSelect.value;
       const submittedInput = queryInput.value;
       const authorized = document.querySelector("#authorized").checked;
+      const submittedOptions = collectToolOptions();
       submit.disabled = true;
       message.textContent = "Submitting run…";
       try {
@@ -244,7 +326,7 @@ INDEX_HTML = """<!doctype html>
         let idempotencyKey = pending?.key;
         if (!idempotencyKey || pending.tool !== submittedTool ||
             pending.fingerprint !== await submissionFingerprint(
-              idempotencyKey, submittedTool, submittedInput
+              idempotencyKey, submittedTool, submittedInput, submittedOptions
             )) {
           idempotencyKey = crypto.randomUUID();
           pending = {
@@ -265,6 +347,7 @@ INDEX_HTML = """<!doctype html>
           body: JSON.stringify({
             tool: submittedTool,
             input: submittedInput,
+            options: submittedOptions,
             authorized
           })
         });
@@ -431,6 +514,7 @@ class WebHandler(BaseHTTPRequestHandler):
                         "name": name,
                         "input": input_kind,
                         "description": metadata["notes"],
+                        "options": HELIX_OPTION_SCHEMA if name == "helix" else [],
                     })
                 self._send_json(200, tools)
             elif path.path == "/api/runs":
@@ -444,7 +528,7 @@ class WebHandler(BaseHTTPRequestHandler):
                     [
                         self._run_payload(row)
                         for row in database.list_tool_runs(
-                            limit, redact_sensitive=True
+                            limit
                         )
                     ],
                 )
@@ -456,7 +540,7 @@ class WebHandler(BaseHTTPRequestHandler):
                 self.server.run_service.status(int(run_id_text))
                 database.reconcile_stale_tool_runs()
                 row = database.get_tool_run(
-                    int(run_id_text), redact_sensitive=True
+                    int(run_id_text)
                 )
                 if row is None:
                     self._send_json(404, {"error": "Run not found."})
@@ -504,14 +588,22 @@ class WebHandler(BaseHTTPRequestHandler):
                 return
             input_kind, validator, _ = tool
             query_text = validator(payload.get("input"))
+            raw_options = payload.get("options", {})
+            if tool_name == "helix":
+                run_options = validate_helix_options(raw_options)
+            elif raw_options in (None, {}):
+                run_options = None
+            else:
+                raise ValueError(f"{tool_name} does not accept run options.")
             idempotency_key = self.headers.get("Idempotency-Key", "")
             if not IDEMPOTENCY_KEY_PATTERN.fullmatch(idempotency_key):
                 self._send_json(400, {"error": "A valid Idempotency-Key is required."})
                 return
             run_id = self.server.run_service.submit(
-                tool_name, query_text, idempotency_key=idempotency_key
+                tool_name, query_text, idempotency_key=idempotency_key,
+                options=run_options,
             )
-            row = database.get_tool_run(run_id, redact_sensitive=True)
+            row = database.get_tool_run(run_id)
             self._send_json(202, {
                 "id": run_id,
                 "tool": tool_name,
