@@ -229,57 +229,15 @@ def list_tool_results(
     limit: int = 100, max_result_text_chars: int | None = None, *,
     redact_sensitive: bool = False,
 ) -> list[tuple[Any, ...]]:
-    """Return saved findings with redacted query metadata and bounded result text."""
+    """Return saved findings and original input metadata."""
     _validate_list_limit(limit)
-    if redact_sensitive and max_result_text_chars is None:
-        max_result_text_chars = DEFAULT_REDACTED_RESULT_TEXT_CHARS
     if max_result_text_chars is not None and (
         not isinstance(max_result_text_chars, int)
         or isinstance(max_result_text_chars, bool)
         or max_result_text_chars < 1
     ):
         raise ValueError("max_result_text_chars must be a positive integer")
-    if redact_sensitive and max_result_text_chars is not None:
-        rows = _get_storage().list_tool_results(
-            limit,
-            max_result_text_chars,
-            include_truncation_status=True,
-            max_query_text_chars=MAX_REDACTION_QUERY_CHARS,
-        )
-    else:
-        rows = _get_storage().list_tool_results(limit, max_result_text_chars)
-    if not redact_sensitive:
-        return rows
-
-    def bounded_result(row):
-        source_truncated = (
-            max_result_text_chars is not None
-            and len(row) > 5
-            and row[5]
-        )
-        result = row[3]
-        if source_truncated and result is not None:
-            marker = "… [truncated]"[:max_result_text_chars]
-            return result[:max_result_text_chars - len(marker)] + marker
-        if (
-            result is not None
-            and max_result_text_chars is not None
-            and len(result) > max_result_text_chars
-        ):
-            marker = "… [truncated]"[:max_result_text_chars]
-            result = result[:max_result_text_chars - len(marker)] + marker
-        return result
-
-    return [
-        (
-            row[0],
-            row[1],
-            "[redacted]",
-            bounded_result(row),
-            *row[4:5],
-        )
-        for row in rows
-    ]
+    return _get_storage().list_tool_results(limit, max_result_text_chars)
 
 
 def _validate_list_limit(limit: int) -> None:
@@ -300,10 +258,7 @@ def list_tool_runs(
         raise ValueError("tool_name must be a non-empty string")
     if status is not None and (
         not isinstance(status, str)
-        or status not in {
-            "queued", "running", "success", "failed", "timed_out",
-            "cancelled", "indeterminate",
-        }
+        or status not in {"queued", "running", "success", "failed", "timed_out", "cancelled", "indeterminate"}
     ):
         raise ValueError("Invalid run status")
     if before_run_id is not None:
@@ -312,69 +267,40 @@ def list_tool_runs(
         cursor = before_run_id
     if cursor is not None:
         cursor = _validate_run_id(cursor)
-
     if cursor is None:
         query = (
             """SELECT ToolRuns.runID, toolName, queryText,
-                      CASE WHEN (
-                          SELECT state FROM ToolRunExecutions
-                          WHERE runID = ToolRuns.runID
-                      ) = 'cancelled' THEN 'failed'
-                      ELSE COALESCE(
-                          (SELECT state FROM ToolRunExecutions
-                           WHERE runID = ToolRuns.runID), ToolRuns.status
-                      ) END, startedAt, finishedAt, errorText
+                      CASE WHEN (SELECT state FROM ToolRunExecutions WHERE runID = ToolRuns.runID) = 'cancelled'
+                           THEN 'failed'
+                           ELSE COALESCE((SELECT state FROM ToolRunExecutions WHERE runID = ToolRuns.runID), ToolRuns.status)
+                      END, startedAt, finishedAt, errorText
                FROM ToolRuns
                WHERE (? IS NULL OR toolName = ?)
-                 AND (? IS NULL OR CASE WHEN (
-                     SELECT state FROM ToolRunExecutions
-                     WHERE runID = ToolRuns.runID
-                 ) = 'cancelled' THEN 'failed' ELSE COALESCE(
-                     (SELECT state FROM ToolRunExecutions
-                      WHERE runID = ToolRuns.runID), ToolRuns.status
-                 ) END = ?)
+                 AND (? IS NULL OR CASE WHEN (SELECT state FROM ToolRunExecutions WHERE runID = ToolRuns.runID) = 'cancelled'
+                                        THEN 'failed'
+                                        ELSE COALESCE((SELECT state FROM ToolRunExecutions WHERE runID = ToolRuns.runID), ToolRuns.status)
+                                   END = ?)
                ORDER BY ToolRuns.runID DESC LIMIT ? OFFSET ?"""
         )
         parameters = (tool_name, tool_name, status, status, limit, offset)
     else:
         query = (
             """SELECT ToolRuns.runID, toolName, queryText,
-                      CASE WHEN (
-                          SELECT state FROM ToolRunExecutions
-                          WHERE runID = ToolRuns.runID
-                      ) = 'cancelled' THEN 'failed'
-                      ELSE COALESCE(
-                          (SELECT state FROM ToolRunExecutions
-                           WHERE runID = ToolRuns.runID), ToolRuns.status
-                      ) END, startedAt, finishedAt, errorText
+                      CASE WHEN (SELECT state FROM ToolRunExecutions WHERE runID = ToolRuns.runID) = 'cancelled'
+                           THEN 'failed'
+                           ELSE COALESCE((SELECT state FROM ToolRunExecutions WHERE runID = ToolRuns.runID), ToolRuns.status)
+                      END, startedAt, finishedAt, errorText
                FROM ToolRuns
                WHERE ToolRuns.runID < ?
                  AND (? IS NULL OR toolName = ?)
-                 AND (? IS NULL OR CASE WHEN (
-                     SELECT state FROM ToolRunExecutions
-                     WHERE runID = ToolRuns.runID
-                 ) = 'cancelled' THEN 'failed' ELSE COALESCE(
-                     (SELECT state FROM ToolRunExecutions
-                      WHERE runID = ToolRuns.runID), ToolRuns.status
-                 ) END = ?)
+                 AND (? IS NULL OR CASE WHEN (SELECT state FROM ToolRunExecutions WHERE runID = ToolRuns.runID) = 'cancelled'
+                                        THEN 'failed'
+                                        ELSE COALESCE((SELECT state FROM ToolRunExecutions WHERE runID = ToolRuns.runID), ToolRuns.status)
+                                   END = ?)
                ORDER BY ToolRuns.runID DESC LIMIT ?"""
         )
         parameters = (cursor, tool_name, tool_name, status, status, limit)
-    rows = _get_storage().query(query, parameters)
-    if not redact_sensitive:
-        return rows
-    return [
-        (
-            row[0],
-            row[1],
-            "[redacted]",
-            row[3],
-            row[4],
-            row[5],
-            redact_sensitive_text(row[6], row[2]),
-        )
-        for row in rows
-    ]
+    return _get_storage().query(query, parameters)
 
 
 def _validate_run_id(run_id: int) -> int:
@@ -395,35 +321,14 @@ def get_tool_run(
     run_id = _validate_run_id(run_id)
     rows = _get_storage().query(
         """SELECT ToolRuns.runID, toolName, queryText,
-                  CASE WHEN (
-                      SELECT state FROM ToolRunExecutions
-                      WHERE runID = ToolRuns.runID
-                  ) = 'cancelled' THEN 'failed'
-                  ELSE COALESCE(
-                      (SELECT state FROM ToolRunExecutions
-                       WHERE runID = ToolRuns.runID), ToolRuns.status
-                  ) END, resultText, errorText, startedAt, finishedAt
+                  CASE WHEN (SELECT state FROM ToolRunExecutions WHERE runID = ToolRuns.runID) = 'cancelled'
+                       THEN 'failed'
+                       ELSE COALESCE((SELECT state FROM ToolRunExecutions WHERE runID = ToolRuns.runID), ToolRuns.status)
+                  END, resultText, errorText, startedAt, finishedAt
            FROM ToolRuns WHERE ToolRuns.runID = ?""",
         (run_id,),
     )
-    if not rows:
-        return None
-    row = rows[0]
-    if not redact_sensitive:
-        return row
-    return (
-        row[0],
-        row[1],
-        "[redacted]",
-        row[3],
-        (
-            row[4] if row[3] == "success"
-            else redact_sensitive_text(row[4], row[2])
-        ),
-        redact_sensitive_text(row[5], row[2]),
-        row[6],
-        row[7],
-    )
+    return rows[0] if rows else None
 
 
 def reconcile_stale_tool_runs(older_than_seconds: int = 600) -> int:
@@ -463,7 +368,7 @@ def get_tool_result(
 def export_tool_runs_json(
     run_ids: list[int], include_sensitive: bool = False,
 ) -> str:
-    """Export findings by default while redacting query metadata and errors."""
+    """Export run inputs, findings, and errors as stored."""
     if not isinstance(include_sensitive, bool):
         raise ValueError("include_sensitive must be a boolean")
     if not isinstance(run_ids, list) or not run_ids or len(run_ids) > 500:
@@ -500,11 +405,6 @@ def export_tool_runs_json(
     for run_id in run_ids:
         row = by_id[run_id]
         query_text, result_text, error_text = row[2], row[6], row[7]
-        if not include_sensitive:
-            query_text = "[REDACTED]" if query_text is not None else None
-            if row[3] != "success":
-                result_text = "[REDACTED]" if result_text is not None else None
-            error_text = "[REDACTED]" if error_text is not None else None
         records.append(
             {
                 "run_id": row[0],
