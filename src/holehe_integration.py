@@ -85,9 +85,13 @@ def run_holehe(email: str):
     """Run Holehe in-process so the email is not exposed in process arguments."""
     email = validate_email(email)
     results = _run_holehe(email)
+    positive_results = [
+        item for item in results
+        if isinstance(item, dict) and item.get("exists") is True
+    ]
     return {
         "returncode": 0,
-        "output": json.dumps(results, ensure_ascii=False, indent=2),
+        "output": json.dumps(positive_results, ensure_ascii=False, indent=2),
     }
 
 
