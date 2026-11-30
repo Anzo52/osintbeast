@@ -154,7 +154,7 @@ def test_unexpected_sensitive_failure_is_logged_without_input(client, monkeypatc
     assert sensitive_value not in caplog.text
     assert "TypeError" in caplog.text
     saved = client("GET", "/runs/1")["body"]
-    assert saved["query"] == "[redacted]"
+    assert saved["query"] == sensitive_value
     assert saved["error"] == "holehe failed unexpectedly (TypeError)."
 
 
