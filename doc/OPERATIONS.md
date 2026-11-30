@@ -114,9 +114,11 @@ and optional integrations. Start OSINT Beast and select **Initialize
 Database** before using the upgraded version with existing data.
 
 SQLite initialization is repeatable and transactional. It creates missing tables
-and indexes without rewriting existing records. Saved run and result views
-redact queries and matching result or error text at read time; stored values
-remain unchanged. Other sensitive values are not sanitized by this view
+and indexes without rewriting existing records. Saved run-history views redact
+query metadata and matching error text at read time; stored values remain
+unchanged. Successful result output is deliberately preserved in run details
+and saved-results views, including queried identifiers that may be necessary to
+interpret findings. Other sensitive values are not sanitized by this view
 redaction. Existing backups and SQLite journals contain stored values as well.
 It is not a general-purpose
 schema migration: it does not alter or repair existing tables whose columns

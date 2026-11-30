@@ -1,11 +1,13 @@
 # Local data retention and privacy
 
 OSINT Beast uses a local SQLite database. It does not encrypt or automatically
-expire database contents. Tool-run services redact configured sensitive
-inputs and matching output or errors before storage; the CLI enables this for
+expire database contents. Tool-run services redact configured sensitive inputs
+and matching error messages before storage; the CLI enables input redaction for
 all checks, while API and browser runs enable it for Holehe email checks.
-Direct database writes may still store values as supplied. Treat the database
-and any copies as containing sensitive information.
+Successful result output is deliberately preserved, including the queried
+identifier, because that identifier can be essential to interpreting an OSINT
+finding. Direct database writes may also store values as supplied. Treat the
+database and any copies as containing sensitive information.
 
 ## What is stored
 
@@ -24,10 +26,12 @@ Values remaining after any configured redaction are stored as plain text.
 Output is displayed in the terminal and database views. The saved-results
 database view displays up to 20 rows and truncates displayed result text at
 16,384 characters; this does not change the stored output. Direct database
-writes can bypass application redaction. Saved run and result views also redact
-queries and matching result or error text at read time, including for legacy
-records; this view redaction does not alter stored database values. Run history
-can be exported to JSON;
+writes can bypass application redaction. Saved run-history views redact query
+metadata and matching error text at read time, including for
+legacy records; they do not redact successful result output. Saved-results
+views also preserve successful output, which may contain the queried
+identifier or other sensitive information. Read-time redaction does not alter
+stored database values. Run history can be exported to JSON;
 exports redact input, result, and error fields by default and require explicit
 consent to include their stored values. On POSIX, export files are created with
 owner-only permissions. Sensitive exports are disabled on Windows because
@@ -110,7 +114,9 @@ and any sidecar files that exist. Protect all resulting copies.
   machines, or environments that retain terminal output.
 - Run-history JSON exports redact input, result, and error text by default.
   Opting in includes stored data, which may contain sensitive output or error
-  text even when the input was redacted. Opting in is disabled on Windows, where
+  text even when the input was redacted. Successful result output is preserved
+  in the database and may contain the target identifier even when the stored
+  input field is redacted. Opting in is disabled on Windows, where
   owner-only file permissions cannot be guaranteed by this export. On POSIX,
   exports use owner-only permissions; store them with the same access controls as the
   database and securely transfer or dispose of them under your organization's
