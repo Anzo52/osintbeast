@@ -53,8 +53,50 @@ class Storage(Protocol):
         max_result_text_chars: int | None = None,
         *,
         include_truncation_status: bool = False,
-        max_query_text_chars: int | None = None,
-    ) -> list[tuple[Any, ...]]: ...
+    ) -> list[tuple[Any, ...]]:
+        try:
+            with self._get_engine().connect() as connection:
+                if max_result_text_chars is None:
+                    rows = connection.exec_driver_sql(
+                        """SELECT resultID, toolName, queryText, resultText, createdAt
+                           FROM ToolResults ORDER BY resultID DESC LIMIT %s""",
+                        (limit,),
+                    ).fetchall()
+                    if include_truncation_status:
+                        rows = [(*row, False) for row in rows]
+                else:
+                    rows = connection.exec_driver_sql(
+                        """SELECT resultID, toolName, queryText,
+                                  SUBSTR(resultText, 1, %s),
+                                  CASE WHEN LENGTH(SUBSTR(resultText, %s, 1)) > 0
+                                       THEN 1 ELSE 0 END,
+                                  createdAt
+                           FROM ToolResults ORDER BY resultID DESC LIMIT %s""",
+                        (max_result_text_chars, max_result_text_chars + 1, limit),
+                    ).fetchall()
+                    if include_truncation_status:
+                        rows = [
+                            (row[0], row[1], row[2], row[3], row[5], bool(row[4]))
+                            for row in rows
+                        ]
+                    else:
+                        marker = "… [truncated]"[:max_result_text_chars]
+                        prefix_length = max(0, max_result_text_chars - len(marker))
+                        rows = [
+                            (
+                                row[0], row[1], row[2],
+                                None if row[3] is None else (
+                                    row[3][:prefix_length] + marker if row[4] else row[3]
+                                ),
+                                row[5],
+                            )
+                            for row in rows
+                        ]
+                return self._normalize_rows(rows)
+        except Exception as exc:
+            if exc.__class__.__module__.startswith("sqlalchemy"):
+                raise StorageError(str(exc)) from exc
+            raise
 
     def start_tool_run(self, tool_name: str, query_text: str) -> int: ...
 
