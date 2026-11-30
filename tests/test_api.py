@@ -248,7 +248,7 @@ def test_json_recursion_error_is_reported_as_invalid_json(monkeypatch):
     assert b'"invalid_json"' in body
 
 
-def test_storage_errors_are_consistent_and_redacted(client, monkeypatch):
+def test_storage_errors_are_consistent(client, monkeypatch):
     monkeypatch.setattr(database, "start_tool_run", Mock(side_effect=sqlite3.OperationalError("private path")))
     response = client("POST", "/runs", {"tool": "maigret", "query": "user", "authorized": True})
     assert response["status"] == 500
@@ -260,7 +260,7 @@ def test_storage_errors_are_consistent_and_redacted(client, monkeypatch):
     assert "private path" not in str(response["body"])
 
 
-def test_unexpected_service_errors_are_redacted(client, monkeypatch):
+def test_unexpected_service_errors_are_sanitized(client, monkeypatch):
     monkeypatch.setattr(api.tool_runs, "execute_tool_run_with_id", Mock(side_effect=TypeError("private")))
     response = client("POST", "/runs", {"tool": "maigret", "query": "user", "authorized": True})
     assert response["status"] == 500
