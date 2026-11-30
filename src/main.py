@@ -117,7 +117,7 @@ def _run_check(tool_name, query_text, validator, runner):
         return 2
     try:
         status, value = execute_tool_run(
-            tool_name, query_text, runner
+            tool_name, query_text, runner, sensitive_input=True
         )
     except (OSError, *database.DATABASE_ERRORS) as exc:
         print(f"Could not record {tool_name} run: {exc}. Initialize the database and check its permissions.")
