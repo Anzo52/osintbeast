@@ -1,5 +1,6 @@
 import http.client
 import json
+import re
 import socket
 import sqlite3
 import threading
@@ -671,8 +672,8 @@ def test_browser_persists_unacknowledged_key_without_storing_input():
     assert 'crypto.subtle.digest("SHA-256", bytes)' in page
     assert 'const submittedInput = queryInput.value;' in page
     pending = page.split("pending = {", 1)[1].split("\n          };", 1)[0]
-    assert all(field in pending for field in ("key:", "tool:", "fingerprint:"))
-    assert "input:" not in pending
+    pending_fields = re.findall(r"^\s*([A-Za-z_$][\w$]*)\s*:", pending, re.MULTILINE)
+    assert pending_fields == ["key", "tool", "fingerprint"]
     assert page.index("clearPendingKey();", page.index('const run = await request("/api/runs"')) < page.index("await loadRun(run.id);")
 
 
