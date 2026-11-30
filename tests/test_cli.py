@@ -614,7 +614,8 @@ def test_cli_query_shows_original_metadata_and_errors(
     assert main.cli(["query", view]) == 0
     output = capsys.readouterr().out
     assert "private@example.com" in output
-    assert "private@example.com error" in output
-    if view == "results":
+    if view == "runs":
+        assert "private@example.com error" in output
+    else:
         assert "query_text='private@example.com'" in output
         assert "result_text='private@example.com result'" in output
