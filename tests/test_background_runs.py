@@ -1521,3 +1521,42 @@ def test_retry_processing_does_not_repeat_reconciled_cancellation(service, monke
     assert not path.exists()
     assert not service._process_spooled_outcomes()
     assert finish.call_count == 1
+
+
+def test_helix_run_options_are_persisted_for_recovery(service):
+    run_id = database.start_tool_run("helix", "alice")
+    options = {
+        "sources": ["wmn", "maigret"],
+        "nsfw": True,
+        "concurrency": 25,
+        "include_off": False,
+        "recover": True,
+        "as_browser": False,
+        "purpose": "authorized assessment",
+    }
+
+    service._write_run_options(run_id, options)
+
+    assert service._load_run_options(run_id) == options
+    if os.name == "posix":
+        assert stat.S_IMODE(service._options_path(run_id).stat().st_mode) == 0o600
+
+
+def test_helix_submission_validates_and_persists_options(service, monkeypatch):
+    launch = Mock(return_value=True)
+    monkeypatch.setattr(service, "_launch", launch)
+    options = {"sources": ["maigret"], "concurrency": 15}
+
+    run_id = service.submit("helix", "alice", options=options)
+
+    expected = {
+        "sources": ["maigret"],
+        "nsfw": False,
+        "concurrency": 15,
+        "include_off": False,
+        "recover": True,
+        "as_browser": False,
+        "purpose": "",
+    }
+    assert launch.call_args.kwargs["options"] == expected
+    assert service._load_run_options(run_id) == expected
