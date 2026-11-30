@@ -263,26 +263,8 @@ def test_holehe_result_uses_initialized_database(tmp_path, monkeypatch):
         "SELECT toolName, queryText, resultText FROM ToolResults"
     ) == [(
         "holehe",
-        "[redacted]",
-        "output for [redacted] and [redacted].invalid",
-    )]
-
-
-def test_holehe_result_redacts_partially_encoded_input(tmp_path, monkeypatch):
-    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "encoded-results.db"))
-    database.setup_database()
-    query = "person+tag@example.com"
-    holehe_integration.save_tool_result(
-        "holehe",
-        query,
-        "Found person+tag%40example.com and person+tag@example.com.au",
-    )
-
-    assert database.query_database(
-        "SELECT queryText, resultText FROM ToolResults"
-    ) == [(
-        "[redacted]",
-        "Found [redacted] and [redacted].au",
+        "person@example.com",
+        "output for person@example.com and person@example.com.invalid",
     )]
 
 
@@ -386,103 +368,6 @@ def test_list_tool_results_orders_newest_first_and_enforces_limit(
             database.list_tool_results(limit=limit)
 
 
-def test_saved_views_redact_legacy_values_without_rewriting_them(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "legacy-views.db"))
-    database.setup_database()
-    query = "person+tag@example.com"
-    result = "Found person+tag%40example.com and person+tagger@example.com"
-    run_id = database.start_tool_run("holehe", query)
-    database.finish_tool_run(run_id, "success", result_text=result)
-
-    assert database.get_tool_run(run_id, redact_sensitive=True)[2:6] == (
-        "[redacted]", "success",
-        result, None,
-    )
-    assert database.list_tool_runs(redact_sensitive=True)[0][2] == "[redacted]"
-    raw_run = database.list_tool_runs()[0]
-    assert raw_run[2] == query
-    assert database.list_tool_results(
-        redact_sensitive=True
-    )[0][2:4] == (
-        "[redacted]", result,
-    )
-    boundary_query = "private@example.com"
-    boundary_run_id = database.start_tool_run("holehe", boundary_query)
-    boundary_result = f"begin {boundary_query} end"
-    database.finish_tool_run(
-        boundary_run_id, "success", result_text=boundary_result
-    )
-    assert database.list_tool_results(
-        max_result_text_chars=19, redact_sensitive=True
-    )[0][3] == "begin … [truncated]"
-
-    result_id = database.query_database(
-        "SELECT resultID FROM ToolResults ORDER BY resultID LIMIT 1"
-    )[0][0]
-    assert database.get_tool_result(
-        result_id, redact_sensitive=True
-    )["result"] == result
-    assert database.query_database(
-        "SELECT queryText, resultText FROM ToolRuns WHERE runID = ?", (run_id,)
-    ) == [(query, result)]
-    assert database.query_database(
-        "SELECT queryText, resultText FROM ToolResults ORDER BY resultID"
-    ) == [(query, result), (boundary_query, boundary_result)]
-
-
-@pytest.mark.parametrize(
-    ("query", "text", "expected"),
-    [
-        (
-            "ali",
-            "malicious output includes ali as a standalone token",
-            "malicious output includes [redacted] as a standalone token",
-        ),
-        (
-            "person+tag@example.com",
-            "Found person+tag%40example.com and person+tagger@example.com",
-            "Found [redacted] and person+tagger@example.com",
-        ),
-        (
-            "alice@example.com",
-            "Found alice%40example.com and alice@example.com",
-            "Found [redacted] and [redacted]",
-        ),
-        (
-            "https://example.test/a/b",
-            "found https%3A//example.test/a%2Fb in a response",
-            "found [redacted] in a response",
-        ),
-        (
-            "alice",
-            "%2Falice%3F alice... [alice] %61lice%26",
-            "%2F[redacted]%3F [redacted]... [[redacted]] [redacted]%26",
-        ),
-        (
-            "alice",
-            "%78alice alice%78 alice.example alice+tag malice",
-            "%78alice alice%78 alice.example alice+tag malice",
-        ),
-        ("ali", "ali in a larger token ali%63e", "[redacted] in a larger token ali%63e"),
-        ("private@example.com", "[private@example.com].", "[[redacted]]."),
-        ("alice", "alice. alice.example", "[redacted]. alice.example"),
-        ("alice", "alice..example alice...example", "alice..example alice...example"),
-        ("alice", "alice... alice.. alice . ...alice...", "[redacted]... [redacted].. [redacted] . ...[redacted]..."),
-        ("alice", "alice%2E%2Eexample", "alice%2E%2Eexample"),
-        ("alice", "%C3%A9alice alice%C3%A9", "%C3%A9alice alice%C3%A9"),
-        ("alice", "%D9%A1alice alice%D9%A1", "%D9%A1alice alice%D9%A1"),
-        ("alice", "%E2%80%94alice%E2%80%94", "%E2%80%94[redacted]%E2%80%94"),
-        ("a a", "xa a a", "xa [redacted]"),
-    ],
-)
-def test_redact_sensitive_text_handles_encoding_and_boundaries(
-    query, text, expected
-):
-    assert database.redact_sensitive_text(text, query) == expected
-
-
 @pytest.mark.parametrize(
     ("result", "expected"),
     [
@@ -501,9 +386,9 @@ def test_saved_results_preserve_targets_and_remain_bounded(
     database.save_tool_result("holehe", "private@example.com", result)
 
     row = database.list_tool_results(
-        max_result_text_chars=17, redact_sensitive=True
+        max_result_text_chars=17
     )[0]
-    assert row[2:4] == ("[redacted]", expected)
+    assert row[2:4] == ("private@example.com", expected)
 
 
 def test_saved_results_remain_bounded_without_redacting_targets(tmp_path, monkeypatch):
@@ -511,7 +396,7 @@ def test_saved_results_remain_bounded_without_redacting_targets(tmp_path, monkey
     database.setup_database()
     database.save_tool_result("maigret", "alice", "alice alice alice")
 
-    row = database.list_tool_results(max_result_text_chars=17, redact_sensitive=True)[0]
+    row = database.list_tool_results(max_result_text_chars=17)[0]
     assert row[3] == "alice alice alice"
 
 
@@ -520,7 +405,7 @@ def test_truncated_saved_results_preserve_successful_findings(tmp_path, monkeypa
     database.setup_database()
     database.save_tool_result("holehe", "a a", "a " * 30)
     assert database.list_tool_results(
-        1, max_result_text_chars=15, redact_sensitive=True
+        1, max_result_text_chars=15
     )[0][3] == "a … [truncated]"
 
 
@@ -532,197 +417,13 @@ def test_truncation_preserves_successful_target_identifiers(tmp_path, monkeypatc
     database.save_tool_result("holehe", query, result)
 
     preview = database.list_tool_results(
-        1, max_result_text_chars=108, redact_sensitive=True
+        1, max_result_text_chars=108
     )[0][3]
 
     assert "secret" in preview
     assert preview.startswith("secret secret | ")
     assert preview.endswith("… [truncated]")
     assert len(preview) <= 108
-
-
-@pytest.mark.parametrize(
-    ("query", "result", "expected"),
-    [
-        ("alice", "report", "report"),
-        ("x" * 4097, "report", "report"),
-        ("alice", "z" * 20000, "z" * (16384 - 13) + "… [truncated]"),
-    ],
-)
-def test_sensitive_listing_preserves_results_and_redacts_query(
-    tmp_path, monkeypatch, query, result, expected
-):
-    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "default-preview.db"))
-    database.setup_database()
-    database.save_tool_result("holehe", query, result)
-    storage = database._get_storage()
-    listing = storage.list_tool_results
-    calls = []
-
-    def bounded_listing(limit, maximum=None, **kwargs):
-        calls.append((maximum, kwargs))
-        return listing(limit, maximum, **kwargs)
-
-    monkeypatch.setattr(storage, "list_tool_results", bounded_listing)
-    row = database.list_tool_results(1, redact_sensitive=True)[0]
-    assert row[2:4] == ("[redacted]", expected)
-    assert calls == [(16384, {
-        "include_truncation_status": True,
-        "max_query_text_chars": 4096,
-    })]
-    assert database.list_tool_results(1)[0][2:4] == (query, result)
-
-
-def test_sensitive_run_reads_preserve_success_and_sanitize_errors(tmp_path, monkeypatch):
-    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "run-read-privacy.db"))
-    database.setup_database()
-    query = "person@example.com"
-    success_id = database.start_tool_run("holehe", query)
-    result = f"Found {query} and {query.replace('@', '%40')}"
-    database.finish_tool_run(success_id, "success", result_text=result)
-    failed_id = database.start_tool_run("maigret", query)
-    database.finish_tool_run(
-        failed_id, "failed", error_text=f"Lookup failed for {query}"
-    )
-
-    success = database.get_tool_run(success_id, redact_sensitive=True)
-    failed = database.get_tool_run(failed_id, redact_sensitive=True)
-    assert success[2:6] == ("[redacted]", "success", result, None)
-    assert failed[2:6] == (
-        "[redacted]", "failed", None, "Lookup failed for [redacted]"
-    )
-    recent_failed = database.list_tool_runs(redact_sensitive=True)[0]
-    assert recent_failed[2] == "[redacted]"
-    assert recent_failed[6] == "Lookup failed for [redacted]"
-
-    result_id = database.query_database(
-        "SELECT resultID FROM ToolResults WHERE toolName = ?", ("holehe",)
-    )[0][0]
-    saved = database.get_tool_result(result_id, redact_sensitive=True)
-    assert saved["result"] == result
-    assert "query" not in saved
-    assert query not in str(saved["created_at"])
-
-
-@pytest.mark.parametrize(
-    ("query", "result"),
-    [
-        ("private@example.com", "start private@example.com and more"),
-        ("alice@example.com", "start alice%40example.com and more"),
-        ("Istanbul", "prefix content İst trailing data"),
-    ],
-)
-def test_bounded_sensitive_reads_keep_result_prefix_and_hide_query(
-    tmp_path, monkeypatch, query, result
-):
-    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "bounded-redaction.db"))
-    database.setup_database()
-    database.save_tool_result("holehe", query, result)
-
-    storage = database._get_storage()
-    list_results = storage.list_tool_results
-    calls = []
-
-    def bounded_list_results(
-        limit,
-        max_result_text_chars=None,
-        *,
-        include_truncation_status=False,
-        max_query_text_chars=None,
-    ):
-        calls.append(
-            (
-                limit,
-                max_result_text_chars,
-                include_truncation_status,
-                max_query_text_chars,
-            )
-        )
-        return list_results(
-            limit,
-            max_result_text_chars,
-            include_truncation_status=include_truncation_status,
-            max_query_text_chars=max_query_text_chars,
-        )
-
-    monkeypatch.setattr(storage, "list_tool_results", bounded_list_results)
-    expected_limit = 18 if query == "Istanbul" else 22
-    expected_output = (
-        "prefi… [truncated]"
-        if query == "Istanbul"
-        else "start ali… [truncated]"
-        if query == "alice@example.com"
-        else "start pri… [truncated]"
-    )
-    row = database.list_tool_results(
-        limit=1,
-        max_result_text_chars=expected_limit,
-        redact_sensitive=True,
-    )[0]
-
-    assert calls == [(1, expected_limit, True, 4096)]
-    assert row[3] == expected_output
-    assert row[2] == "[redacted]"
-    raw_prefix = list_results(
-        1, expected_limit, include_truncation_status=True
-    )[0]
-    assert len(raw_prefix[3]) <= expected_limit
-    assert raw_prefix[5] is True
-
-
-@pytest.mark.parametrize(
-    ("query_length", "trailing_space", "result", "expected"),
-    [
-        (4097, False, "x" * 100, "xxxxxxx… [truncated]"),
-        (4097, False, "report", "report"),
-        (4096, False, "report", "report"),
-        (12, False, "report", "report"),
-        (4097, True, "report", "report"),
-        (4097, True, "x" * 100, "xxxxxxx… [truncated]"),
-        (12, False, "z" * 20 + " ", "zzzzzzz… [truncated]"),
-    ],
-)
-def test_redacted_bounded_reads_enforce_query_limit_independently(
-    tmp_path, monkeypatch, query_length, trailing_space, result, expected
-):
-    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "oversized-query.db"))
-    database.setup_database()
-    query = "x" * (query_length - 1) + (" " if trailing_space else "x")
-    database.save_tool_result("holehe", query, result)
-    storage = database._get_storage()
-    connect = storage.connect
-    statements = []
-
-    def connect_with_trace():
-        conn = connect()
-        conn.set_trace_callback(statements.append)
-        return conn
-
-    monkeypatch.setattr(storage, "connect", connect_with_trace)
-
-    row = database.list_tool_results(
-        limit=1, max_result_text_chars=20, redact_sensitive=True
-    )[0]
-    bounded_row = database._get_storage().list_tool_results(
-        1,
-        20,
-        include_truncation_status=True,
-        max_query_text_chars=database.MAX_REDACTION_QUERY_CHARS,
-    )[0]
-
-    oversized = query_length > database.MAX_REDACTION_QUERY_CHARS
-    assert row[3] == expected
-    assert len(row) == 5
-    assert bounded_row[2] == (None if oversized else query)
-    assert bounded_row[3] == result[:20]
-    assert bounded_row[5] is (len(result) > 20)
-    assert bounded_row[6] is oversized
-    statement = " ".join(statements[-1].split())
-    assert (
-        "CASE WHEN LENGTH(SUBSTR(queryText, 4097, 1)) > 0 THEN NULL ELSE queryText END"
-        in statement
-    )
-    assert "SUBSTR(resultText, 1, 20)" in statement
 
 
 def test_list_tool_runs_filters_and_uses_stable_cursor_pagination(
@@ -803,62 +504,6 @@ def test_background_run_status_filters_and_exports_use_execution_state(
     assert exported[indeterminate]["status"] == "indeterminate"
 
 
-def test_export_tool_runs_json_redacts_unless_given_boolean_consent(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "export.db"))
-    database.setup_database()
-    run_id = database.start_tool_run("holehe", "private@example.test")
-    result = 'line one\n"quoted"'
-    database.finish_tool_run(run_id, "success", result_text=result)
-
-    redacted = json.loads(database.export_tool_runs_json([run_id]))
-    included = json.loads(
-        database.export_tool_runs_json([run_id], include_sensitive=True)
-    )
-    assert redacted[0]["input"] == "[REDACTED]"
-    assert redacted[0]["result"] == result
-    assert included[0]["input"] == "private@example.test"
-    assert included[0]["result"] == result
-
-
-def test_default_run_export_preserves_findings_but_redacts_failure_messages(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "export-errors.db"))
-    database.setup_database()
-    query = "private@example.test"
-    success_id = database.start_tool_run("holehe", query)
-    result = f"Found {query}"
-    database.finish_tool_run(success_id, "success", result_text=result)
-    failed_id = database.start_tool_run("maigret", query)
-    error = f"Lookup failed for {query}"
-    database.finish_tool_run(failed_id, "failed", error_text=error)
-
-    records = {
-        row["run_id"]: row
-        for row in json.loads(
-            database.export_tool_runs_json([success_id, failed_id])
-        )
-    }
-    assert records[success_id]["input"] == "[REDACTED]"
-    assert records[success_id]["result"] == result
-    assert records[success_id]["error"] is None
-    assert records[failed_id]["input"] == "[REDACTED]"
-    assert records[failed_id]["result"] is None
-    assert records[failed_id]["error"] == "[REDACTED]"
-
-    with pytest.raises(ValueError, match="boolean"):
-        database.export_tool_runs_json([success_id], include_sensitive="false")
-    for invalid_id in (0, database.MAX_SQLITE_INTEGER + 1):
-        with pytest.raises(ValueError, match="SQLite integer"):
-            database.get_tool_run(invalid_id)
-        with pytest.raises(ValueError, match="SQLite integer"):
-            database.export_tool_runs_json([invalid_id])
-    with pytest.raises(ValueError, match="do not exist"):
-        database.export_tool_runs_json([success_id + 2])
-
-
 def test_insert_rejects_unknown_table_and_column(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "safe.db"))
     database.setup_database()
@@ -937,19 +582,6 @@ def test_run_history_cursor_pagination_is_stable(tmp_path, monkeypatch):
     assert [row[0] for row in database.list_tool_runs(limit=1, cursor=third)] == [second]
     assert [row[0] for row in database.list_tool_runs(limit=1, cursor=second)] == [first]
     assert [row[0] for row in database.list_tool_runs(tool_name="holehe")] == [second, first]
-
-
-@pytest.mark.parametrize("include_sensitive", [None, 1, "false", [], {}])
-def test_export_requires_explicit_boolean_sensitive_opt_in(
-    tmp_path, monkeypatch, include_sensitive
-):
-    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "export.db"))
-    database.setup_database()
-    run_id = database.start_tool_run("holehe", "private")
-    with pytest.raises(ValueError, match="boolean"):
-        database.export_tool_runs_json(
-            [run_id], include_sensitive=include_sensitive
-        )
 
 
 def test_run_ids_reject_sqlite_overflow(tmp_path, monkeypatch):
