@@ -25,8 +25,9 @@ the database are retained there as well.
 Values remaining after any configured redaction are stored as plain text.
 Output is displayed in the terminal and database views. The saved-results
 database view displays up to 20 rows and truncates displayed result text at
-16,384 characters; this does not change the stored output. Direct database writes can bypass application redaction. Saved run-history
-views redact query metadata and matching error text at read time, including for
+16,384 characters; this does not change the stored output. Direct database
+writes can bypass application redaction. Saved run-history views redact query
+metadata and matching error text at read time, including for
 legacy records; they do not redact successful result output. Saved-results
 views also preserve successful output, which may contain the queried
 identifier or other sensitive information. Read-time redaction does not alter
