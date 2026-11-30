@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -1588,3 +1590,49 @@ def test_history_filter_reports_database_errors(monkeypatch, capsys):
     assert capsys.readouterr().out.count(
         "Run history query failed: database unavailable"
     ) == 2
+
+
+def test_idempotent_request_hash_uses_hmac_sha256(monkeypatch):
+    secret = "s" * 32
+    monkeypatch.setenv("OSINTBEAST_IDEMPOTENCY_SECRET", secret)
+
+    actual = tool_runs.idempotent_request_hash("holehe", "person@example.com")
+    request_data = json.dumps(
+        ["holehe", "person@example.com"],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    expected = hmac.new(
+        secret.encode("utf-8"), request_data, hashlib.sha256
+    ).hexdigest()
+
+    assert actual == expected
+    assert len(actual) == 64
+
+
+def test_idempotent_request_hash_changes_with_secret_and_request(monkeypatch):
+    monkeypatch.setenv("OSINTBEAST_IDEMPOTENCY_SECRET", "a" * 32)
+    first = tool_runs.idempotent_request_hash("holehe", "person@example.com")
+
+    assert (
+        tool_runs.idempotent_request_hash("holehe", "person@example.com") == first
+    )
+
+    monkeypatch.setenv("OSINTBEAST_IDEMPOTENCY_SECRET", "b" * 32)
+    assert (
+        tool_runs.idempotent_request_hash("holehe", "person@example.com") != first
+    )
+    assert tool_runs.idempotent_request_hash("holehe", "other@example.com") != (
+        tool_runs.idempotent_request_hash("holehe", "person@example.com")
+    )
+
+
+@pytest.mark.parametrize("secret", [None, "too-short"])
+def test_idempotent_request_hash_requires_a_configured_secret(monkeypatch, secret):
+    if secret is None:
+        monkeypatch.delenv("OSINTBEAST_IDEMPOTENCY_SECRET", raising=False)
+    else:
+        monkeypatch.setenv("OSINTBEAST_IDEMPOTENCY_SECRET", secret)
+
+    with pytest.raises(RuntimeError, match="OSINTBEAST_IDEMPOTENCY_SECRET"):
+        tool_runs.idempotent_request_hash("holehe", "person@example.com")

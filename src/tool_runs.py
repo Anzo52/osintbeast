@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import json
 import logging
 import multiprocessing
@@ -342,10 +343,17 @@ def start_idempotent_tool_run(
 
 
 def idempotent_request_hash(tool_name: str, query_text: str) -> str:
+    """Return a keyed fingerprint without storing sensitive request inputs."""
+    secret = os.environ.get("OSINTBEAST_IDEMPOTENCY_SECRET", "")
+    secret_bytes = secret.encode("utf-8")
+    if len(secret_bytes) < 32:
+        raise RuntimeError(
+            "OSINTBEAST_IDEMPOTENCY_SECRET must contain at least 32 UTF-8 bytes."
+        )
     request_data = json.dumps(
         [tool_name, query_text], ensure_ascii=False, separators=(",", ":")
     ).encode("utf-8")
-    return hashlib.sha256(request_data).hexdigest()
+    return hmac.new(secret_bytes, request_data, hashlib.sha256).hexdigest()
 
 
 def execute_tool_run(
