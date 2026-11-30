@@ -48,6 +48,8 @@ HELIX_OPTION_SCHEMA = [
     {"name": "as_browser", "label": "Use browser-like requests where supported", "type": "checkbox", "default": False},
     {"name": "purpose", "label": "Purpose / reason for this scan", "type": "text", "default": ""},
 ]
+TOOL_OPTION_SCHEMAS = {"helix": HELIX_OPTION_SCHEMA}
+TOOL_OPTION_VALIDATORS = {"helix": validate_helix_options}
 
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,256}\Z")
 IDEMPOTENCY_KEY_PATTERN = re.compile(r"[A-Za-z0-9_-]{16,128}\Z")
@@ -531,7 +533,7 @@ class WebHandler(BaseHTTPRequestHandler):
                         "name": name,
                         "input": input_kind,
                         "description": metadata["notes"],
-                        "options": HELIX_OPTION_SCHEMA if name == "helix" else [],
+                        "options": TOOL_OPTION_SCHEMAS.get(name, []),
                     })
                 self._send_json(200, tools)
             elif path.path == "/api/runs":
@@ -606,8 +608,9 @@ class WebHandler(BaseHTTPRequestHandler):
             input_kind, validator, _ = tool
             query_text = validator(payload.get("input"))
             raw_options = payload.get("options", {})
-            if tool_name == "helix":
-                run_options = validate_helix_options(raw_options)
+            options_validator = TOOL_OPTION_VALIDATORS.get(tool_name)
+            if options_validator is not None:
+                run_options = options_validator(raw_options)
             elif raw_options in (None, {}):
                 run_options = None
             else:
