@@ -106,7 +106,7 @@ def create_app(token):
                 return _error(start_response, "400 Bad Request", "invalid_query", str(exc))
             try:
                 run_id, status, _ = tool_runs.execute_tool_run_with_id(
-                    name, query, tools[name][1]
+                    name, query, tools[name][1], sensitive_input=name == "holehe"
                 )
             except tool_runs.UnexpectedToolError:
                 _LOG.exception("Unexpected sensitive tool failure")
