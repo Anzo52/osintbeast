@@ -592,3 +592,14 @@ def test_run_ids_reject_sqlite_overflow(tmp_path, monkeypatch):
         database.get_tool_run(oversized)
     with pytest.raises(ValueError, match="positive SQLite integers"):
         database.export_tool_runs_json([oversized])
+
+
+def test_get_tool_result_includes_original_input(initialized_db):
+    result_id = database.save_tool_result(
+        "holehe", "person@example.com", '[{"name": "Example", "exists": true}]'
+    )
+
+    result = database.get_tool_result(result_id)
+
+    assert result["input"] == "person@example.com"
+    assert result["result"] == '[{"name": "Example", "exists": true}]'
