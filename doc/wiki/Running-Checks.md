@@ -47,8 +47,14 @@ completed, not that every site was reachable or every match is confirmed.
 
 ## Run records and results
 
-The CLI validates input before recording a run and uses a non-echoing prompt
-unless visible target entry was explicitly enabled.
+Interactive menu checks validate input before recording a run and use a
+non-echoing prompt unless visible target entry was explicitly enabled. This
+prompt behavior applies only to the interactive menu. The direct
+`check-email` and `check-username` commands accept targets as positional
+command-line arguments; those values may be retained in shell history and
+visible in process listings while the command runs. Avoid direct commands when
+the target must remain confidential, and use the interactive menu with its
+default hidden-input behavior instead.
 Holehe, Maigret, Helix, and Sherlock receive sensitive input through their
 in-process Python APIs, not process arguments. Their run records use a
 `[redacted]` query; direct and URL-encoded occurrences of the input are also
