@@ -66,7 +66,8 @@ def test_run_helix_calls_builtin_api_and_returns_json(monkeypatch):
         },
     )]
     assert json.loads(output) == {
-        "username": "user", "summary": {}, "options": helix_integration.validate_options(),
+        "username": "user", "summary": {"found": 0, "unconfirmed": 0},
+        "options": helix_integration.validate_options(),
         "accounts": [], "unconfirmed": [],
     }
 
