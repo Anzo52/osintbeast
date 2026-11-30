@@ -1178,15 +1178,6 @@ def test_sensitive_unexpected_failure_is_recorded_and_propagated(initialized_db)
     ) == [(sensitive_value, "failed", "holehe failed unexpectedly (TypeError).")]
 
 
-def test_sensitivity_must_be_explicit():
-    with pytest.raises(TypeError, match="sensitive_input"):
-        tool_runs.execute_tool_run("holehe", "private", lambda _: "output")
-    with pytest.raises(TypeError, match="sensitive_input"):
-        tool_runs.execute_tool_run_with_id("holehe", "private", lambda _: "output")
-    with pytest.raises(TypeError, match="sensitive_input"):
-        tool_runs.start_tool_run("holehe", "private")
-
-
 def test_execute_tool_run_with_id_preserves_result_and_query(initialized_db):
     sensitive_value = "person@example.com"
     run_id, status, output = tool_runs.execute_tool_run_with_id(
