@@ -266,7 +266,7 @@ def test_shutdown_marks_active_runs_failed(tmp_path, monkeypatch, run_service):
         server.server_close()
 
 
-def test_web_run_views_redact_legacy_records_without_rewriting_them(
+def test_web_run_views_show_original_legacy_records_without_rewriting_them(
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "web.db"))
@@ -623,7 +623,7 @@ def test_unexpected_background_error_is_redacted(tmp_path, monkeypatch, caplog):
         assert status == 202
         detail = _wait_for_terminal_run(f"{base_url}/api/runs/{launched['id']}")
         assert detail["status"] == "failed"
-        assert detail["input"] == "[redacted]"
+        assert detail["input"] == "unexpected"
         assert detail["error"] == "sherlock failed unexpectedly (Exception)."
     finally:
         server.shutdown()
