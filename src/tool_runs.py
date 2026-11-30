@@ -451,8 +451,7 @@ def _run_tool_and_persist(
             output = runner(query_text)
         if not isinstance(output, str):
             raise RuntimeError(f"{tool_name} returned non-text output.")  # noqa: TRY004
-        if sensitive_input:
-            output = redact_sensitive_output(output, query_text)
+        # Successful OSINT results must retain the target identifier.
     except UnexpectedToolError as exc:
         database.finish_tool_run(run_id, "failed", error_text=str(exc))
         raise

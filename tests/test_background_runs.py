@@ -217,7 +217,7 @@ def test_background_outcomes_are_persisted(service, query, status, text):
     assert len(database.list_tool_results()) == (1 if status == "success" else 0)
 
 
-def test_background_runs_redact_sensitive_input_and_output(service):
+def test_background_runs_redact_sensitive_input_but_preserve_result(service):
     sensitive_value = "person@example.com"
     run = wait_for_run(service, service.submit("holehe", sensitive_value))
 
@@ -232,7 +232,7 @@ def test_background_runs_redact_sensitive_input_and_output(service):
     ("prefix", "status", "field"),
     [(b"S", "success", "resultText"), (b"F", "failed", "errorText")],
 )
-def test_background_outcomes_redact_sensitive_query(
+def test_background_outcomes_preserve_success_targets_and_redact_errors(
     service, monkeypatch, prefix, status, field
 ):
     sensitive_value = "person@example.com"
@@ -245,14 +245,18 @@ def test_background_outcomes_redact_sensitive_query(
     run = wait_for_run(service, run_id)
 
     assert run["status"] == status
-    assert run[field] == "lookup result for [redacted]"
+    expected = (
+        f"lookup result for {query}" if status == "success"
+        else "lookup result for [redacted]"
+    )
+    assert run[field] == expected
     assert database.query_database(
         "SELECT queryText, resultText, errorText FROM ToolRuns WHERE runID = ?",
         (run_id,),
     ) == [(
         "[redacted]",
-        "lookup result for [redacted]" if status == "success" else None,
-        "lookup result for [redacted]" if status == "failed" else None,
+        expected if status == "success" else None,
+        expected if status == "failed" else None,
     )]
 
 
@@ -1003,7 +1007,7 @@ def test_isolated_background_worker_suppresses_sensitive_console_and_logs(
             process.join()
     captured = capfd.readouterr()
     assert process.exitcode == 0
-    assert payload == b"SFound [redacted]"
+    assert payload == b"SFound person@example.com"
     assert sensitive_value not in captured.out + captured.err + caplog.text
     assert ("Could not durably spool background run outcome" in captured.err) == spool_failure
     assert sys.stdout is streams[0]
@@ -1049,7 +1053,7 @@ def test_holehe_worker_starts_watchdog_and_executes_once(monkeypatch):
 
     watchdog.start.assert_called_once_with()
     runner.assert_called_once_with(sensitive_value)
-    connection.send_bytes.assert_called_once_with(b"SFound [redacted]")
+    connection.send_bytes.assert_called_once_with(b"SFound person@example.com")
 
 
 @pytest.mark.parametrize(

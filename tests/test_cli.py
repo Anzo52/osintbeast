@@ -358,7 +358,9 @@ def test_query_menu_offers_structured_run_history(monkeypatch):
 
 
 @pytest.mark.parametrize("choice", [0, 1])
-def test_saved_views_redact_legacy_records(tmp_path, monkeypatch, capsys, choice):
+def test_saved_views_redact_metadata_and_errors_but_keep_results(
+    tmp_path, monkeypatch, capsys, choice
+):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "legacy.db"))
     database.setup_database()
     with database.connect_db() as conn:
@@ -380,15 +382,16 @@ def test_saved_views_redact_legacy_records(tmp_path, monkeypatch, capsys, choice
     main.query_menu()
 
     output = capsys.readouterr().out
-    assert "private@example.com" not in output
     assert "holehe" in output
     if choice == 0:
         assert f"Run {run_id} | holehe" in output
         assert "input='[redacted]'" in output
         assert "Error: '[redacted] error'" in output
+        assert "private@example.com" not in output
     else:
         assert "SavedToolResult" in output
-        assert "result_text='[redacted] result'" in output
+        assert "query_text='[redacted]'" in output
+        assert "result_text='private@example.com result'" in output
 
 
 def test_saved_view_does_not_query_if_initialization_fails(monkeypatch, capsys):
@@ -596,7 +599,9 @@ def test_cli_returns_nonzero_for_database_execution_error(monkeypatch, capsys):
 
 
 @pytest.mark.parametrize("view", ["runs", "results"])
-def test_cli_query_redacts_legacy_records(tmp_path, monkeypatch, capsys, view):
+def test_cli_query_redacts_metadata_and_errors_but_keeps_findings(
+    tmp_path, monkeypatch, capsys, view
+):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "legacy-cli.db"))
     database.setup_database()
     with database.connect_db() as conn:
@@ -611,5 +616,10 @@ def test_cli_query_redacts_legacy_records(tmp_path, monkeypatch, capsys, view):
 
     assert main.cli(["query", view]) == 0
     output = capsys.readouterr().out
-    assert "private@example.com" not in output
     assert "[redacted]" in output
+    assert "private@example.com error" not in output
+    if view == "runs":
+        assert "private@example.com" not in output
+    else:
+        assert "query_text='[redacted]'" in output
+        assert "result_text='private@example.com result'" in output

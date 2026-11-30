@@ -35,7 +35,7 @@ def mocked_worker(
     elif query == "unexpected":
         connection.send_bytes(b"Fsherlock failed unexpectedly (Exception).")
     elif tool_name == "holehe":
-        connection.send_bytes(b"SFound [redacted]")
+        connection.send_bytes(f"SFound {query}".encode())
     else:
         connection.send_bytes(b"Soutput")
     connection.close()
@@ -225,7 +225,7 @@ def test_authorized_run_and_persisted_result_review(tmp_path, monkeypatch):
         detail = _wait_for_terminal_run(f"{base_url}/api/runs/{launched['id']}")
         assert detail["status"] == "success"
         assert detail["input"] == "[redacted]"
-        assert detail["result"] == f"[redacted]: {output}"
+        assert detail["result"] == f"alice: {output}"
         assert database.query_database(
             "SELECT toolName, queryText, resultText FROM ToolResults"
         ) == [("sherlock", "alice", f"alice: {output}")]
@@ -330,7 +330,9 @@ def test_pending_completion_recovers_after_persistence_failure(
         server.server_close()
 
 
-def test_holehe_email_is_redacted_in_web_ui_history(tmp_path, monkeypatch):
+def test_holehe_target_is_hidden_in_metadata_but_visible_in_web_ui_result(
+    tmp_path, monkeypatch
+):
     sensitive_value = "person@example.com"
     server, base_url = _server(
         tmp_path, monkeypatch, Mock(return_value=f"Found {sensitive_value}")
@@ -348,10 +350,10 @@ def test_holehe_email_is_redacted_in_web_ui_history(tmp_path, monkeypatch):
         assert status == 202
         detail = _wait_for_terminal_run(f"{base_url}/api/runs/{launched['id']}")
         assert detail["input"] == "[redacted]"
-        assert detail["result"] == "Found [redacted]"
+        assert detail["result"] == f"Found {sensitive_value}"
         assert database.query_database(
             "SELECT queryText, resultText FROM ToolResults"
-        ) == [("[redacted]", "Found [redacted]")]
+        ) == [("[redacted]", f"Found {sensitive_value}")]
     finally:
         server.shutdown()
         server.server_close()

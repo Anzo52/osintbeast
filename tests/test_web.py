@@ -130,8 +130,10 @@ def test_status_route_returns_only_public_status_fields(client, monkeypatch):
 
 
 def test_status_and_result_routes_support_current_database_rows(client):
-    run_id = database.start_tool_run("holehe", "private@example.com")
-    database.finish_tool_run(run_id, "success", result_text="scan output")
+    target = "private@example.com"
+    run_id = database.start_tool_run("holehe", target)
+    result = f"scan output for {target}"
+    database.finish_tool_run(run_id, "success", result_text=result)
     result_id = database.query_database(
         "SELECT resultID FROM ToolResults"
     )[0][0]
@@ -155,11 +157,11 @@ def test_status_and_result_routes_support_current_database_rows(client):
     } == {
         "result_id": result_id,
         "tool": "holehe",
-        "result": "scan output",
+        "result": result,
     }
     assert result_response.json["created_at"]
     assert b"private@example.com" not in run_response.data
-    assert b"private@example.com" not in result_response.data
+    assert b"private@example.com" in result_response.data
 
 
 def test_result_route_returns_saved_result_without_query_text(client, monkeypatch):

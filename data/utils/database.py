@@ -164,52 +164,6 @@ def redact_sensitive_text(text: str | None, sensitive_value: str) -> str | None:
     return "".join(fragments)
 
 
-def _trailing_sensitive_prefix_length(text: str, sensitive_value: str) -> int:
-    if not sensitive_value or sensitive_value == "[redacted]":
-        return 0
-    representations = []
-    max_length = 0
-    for char in sensitive_value:
-        encoded = "".join(f"%{byte:02X}" for byte in char.encode("utf-8"))
-        options = [char, encoded]
-        if char == " ":
-            options.append("+")
-        representations.append([
-            [re.compile(re.escape(character), re.IGNORECASE) for character in option]
-            for option in options
-        ])
-        max_length += max(map(len, options))
-
-    window = text[-max_length:]
-    # Bound state-machine work linearly; ambiguous repetitive input fails closed.
-    budget = 16 * (len(window) + max_length)
-    active = {}
-    for position, character in enumerate(window):
-        for option in range(len(representations[0])):
-            active.setdefault((0, option, 0), position)
-        following = {}
-        for (index, option, offset), start in active.items():
-            budget -= 1
-            if budget < 0:
-                return len(window)
-            matchers = representations[index][option]
-            if not matchers[offset].fullmatch(character):
-                continue
-            if offset + 1 < len(matchers):
-                states = [(index, option, offset + 1)]
-            elif index + 1 < len(representations):
-                states = [
-                    (index + 1, next_option, 0)
-                    for next_option in range(len(representations[index + 1]))
-                ]
-            else:
-                states = []
-            for state in states:
-                following[state] = min(start, following.get(state, start))
-        active = following
-    return len(window) - min(active.values()) if active else 0
-
-
 def _get_storage() -> Storage:
     database_url = os.environ.get("OSINTBEAST_DATABASE_URL")
     if database_url:
@@ -272,7 +226,7 @@ def list_tool_results(
     limit: int = 100, max_result_text_chars: int | None = None, *,
     redact_sensitive: bool = False,
 ) -> list[tuple[Any, ...]]:
-    """Return saved results, optionally redacting and truncating result text."""
+    """Return saved findings with redacted query metadata and bounded result text."""
     _validate_list_limit(limit)
     if redact_sensitive and max_result_text_chars is None:
         max_result_text_chars = DEFAULT_REDACTED_RESULT_TEXT_CHARS
@@ -294,35 +248,13 @@ def list_tool_results(
     if not redact_sensitive:
         return rows
 
-    def redact_result(row):
+    def bounded_result(row):
         source_truncated = (
             max_result_text_chars is not None
             and len(row) > 5
             and row[5]
         )
-        if len(row) > 6 and row[6]:
-            return "[redacted]"[:max_result_text_chars]
-        raw_result = row[3]
-        if source_truncated and raw_result is not None:
-            partial_length = _trailing_sensitive_prefix_length(raw_result, row[2])
-            if partial_length:
-                retained = len(raw_result) - partial_length
-                # Do not cut a complete occurrence overlapped by a partial suffix.
-                pattern = _sensitive_text_pattern(row[2])
-                position = 0
-                component_start = component_end = 0
-                while match := pattern.search(raw_result, position):
-                    if match.start() >= retained:
-                        break
-                    if match.start() < component_end:
-                        component_end = max(component_end, match.end())
-                    else:
-                        component_start, component_end = match.span()
-                    position = match.start() + 1
-                if component_start < retained < component_end:
-                    retained = component_start
-                raw_result = raw_result[:retained]
-        result = redact_sensitive_text(raw_result, row[2])
+        result = row[3]
         if source_truncated and result is not None:
             marker = "… [truncated]"[:max_result_text_chars]
             return result[:max_result_text_chars - len(marker)] + marker
@@ -340,7 +272,7 @@ def list_tool_results(
             row[0],
             row[1],
             "[redacted]",
-            redact_result(row),
+            bounded_result(row),
             *row[4:5],
         )
         for row in rows
@@ -481,7 +413,10 @@ def get_tool_run(
         row[1],
         "[redacted]",
         row[3],
-        redact_sensitive_text(row[4], row[2]),
+        (
+            row[4] if row[3] == "success"
+            else redact_sensitive_text(row[4], row[2])
+        ),
         redact_sensitive_text(row[5], row[2]),
         row[6],
         row[7],
@@ -502,7 +437,7 @@ def reconcile_stale_tool_runs(older_than_seconds: int = 600) -> int:
 def get_tool_result(
     result_id: int, *, redact_sensitive: bool = False
 ) -> dict[str, Any] | None:
-    """Return one saved result without exposing its original query text."""
+    """Return a successful saved result without exposing its original query text."""
     result_id = _validate_run_id(result_id)
     rows = _get_storage().query(
         """SELECT resultID, toolName, queryText, resultText, createdAt
@@ -516,8 +451,7 @@ def get_tool_result(
         "result_id": row[0],
         "tool": row[1],
         "result": (
-            redact_sensitive_text(row[3], row[2])
-            if redact_sensitive else row[3]
+            row[3]
         ),
         "created_at": row[4],
     }
@@ -526,7 +460,7 @@ def get_tool_result(
 def export_tool_runs_json(
     run_ids: list[int], include_sensitive: bool = False,
 ) -> str:
-    """Serialize selected run records as JSON, redacting sensitive text by default."""
+    """Export findings by default while redacting query metadata and errors."""
     if not isinstance(include_sensitive, bool):
         raise ValueError("include_sensitive must be a boolean")
     if not isinstance(run_ids, list) or not run_ids or len(run_ids) > 500:
@@ -562,22 +496,22 @@ def export_tool_runs_json(
     records = []
     for run_id in run_ids:
         row = by_id[run_id]
-        sensitive_values = row[2], row[6], row[7]
+        query_text, result_text, error_text = row[2], row[6], row[7]
         if not include_sensitive:
-            sensitive_values = tuple(
-                "[REDACTED]" if value is not None else None
-                for value in sensitive_values
-            )
+            query_text = "[REDACTED]" if query_text is not None else None
+            if row[3] != "success":
+                result_text = "[REDACTED]" if result_text is not None else None
+            error_text = "[REDACTED]" if error_text is not None else None
         records.append(
             {
                 "run_id": row[0],
                 "tool": row[1],
-                "input": sensitive_values[0],
+                "input": query_text,
                 "status": row[3],
                 "started_at": row[4],
                 "finished_at": row[5],
-                "result": sensitive_values[1],
-                "error": sensitive_values[2],
+                "result": result_text,
+                "error": error_text,
             }
         )
     return json.dumps(records, ensure_ascii=False, indent=2)

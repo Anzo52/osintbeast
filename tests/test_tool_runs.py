@@ -123,13 +123,11 @@ def test_interrupt_during_sensitive_run_validation_does_not_mark_run(
     assert database.query_database("SELECT status FROM ToolRuns") == [("running",)]
 
 
-def test_keyboard_interrupt_during_result_redaction_marks_run_failed(
+def test_keyboard_interrupt_during_sensitive_runner_marks_run_failed(
     initialized_db, monkeypatch
 ):
     monkeypatch.setattr(
-        tool_runs,
-        "redact_sensitive_output",
-        Mock(side_effect=KeyboardInterrupt()),
+        tool_runs, "_run_sensitive_runner", Mock(side_effect=KeyboardInterrupt())
     )
 
     with pytest.raises(KeyboardInterrupt):
@@ -302,7 +300,7 @@ def test_sensitive_run_redacts_persistence(initialized_db, outcome, error):
     )
     assert status == outcome
     assert value == (
-        "[redacted] result" if error is None else str(error).replace("private input", "[redacted]")
+        "private input result" if error is None else str(error).replace("private input", "[redacted]")
     )
     assert database.query_database(
         "SELECT queryText, status, resultText, errorText FROM ToolRuns"
@@ -332,13 +330,13 @@ def test_sensitive_existing_redacted_run_is_completed(initialized_db):
     assert tool_runs.execute_tool_run(
         "holehe", "private input", lambda value: f"result: {value}",
         run_id=run_id, sensitive_input=True,
-    ) == ("success", "result: [redacted]")
+    ) == ("success", "result: private input")
     assert database.get_tool_run(run_id)[2:6] == (
-        tool_runs.REDACTED, "success", "result: [redacted]", None
+        tool_runs.REDACTED, "success", "result: private input", None
     )
     assert database.query_database(
         "SELECT queryText, resultText FROM ToolResults"
-    ) == [(tool_runs.REDACTED, "result: [redacted]")]
+    ) == [(tool_runs.REDACTED, "result: private input")]
 
 
 def test_non_text_output_is_recorded_as_a_failure(initialized_db):
@@ -488,8 +486,8 @@ def test_export_tool_runs_json_escapes_content_and_handles_empty_results(
     )
 
     assert exported[0]["input"] == "[REDACTED]"
-    assert exported[0]["result"] == "[REDACTED]"
-    assert exported[1]["result"] == "[REDACTED]"
+    assert exported[0]["result"] == malformed
+    assert exported[1]["result"] == ""
     included = json.loads(
         database.export_tool_runs_json([malformed_id, empty_id], include_sensitive=True)
     )
@@ -773,7 +771,7 @@ def test_cli_reports_and_records_failure(initialized_db, monkeypatch, capsys):
     ]
 
 
-def test_sensitive_values_are_redacted_from_output_and_run_records(
+def test_sensitive_targets_are_preserved_in_results_but_not_logs_or_run_metadata(
     initialized_db, tmp_path, capfd, caplog
 ):
     sensitive_values = ("first@example.com", "second@example.com")
@@ -837,21 +835,21 @@ def test_sensitive_values_are_redacted_from_output_and_run_records(
     assert all(value not in output and value not in caplog.text for value in sensitive_values)
     assert all(value not in (ready / "tool.log").read_text() for value in sensitive_values)
     assert outcomes == [
-        ("success", "Found [redacted] ([redacted])"),
-        ("success", "Found [redacted] ([redacted])"),
+        ("success", "Found first@example.com (first%40example.com)"),
+        ("success", "Found second@example.com (second%40example.com)"),
     ]
-    assert database.query_database(
+    assert sorted(database.query_database(
         "SELECT queryText, resultText FROM ToolRuns ORDER BY runID"
-    ) == [
-        ("[redacted]", "Found [redacted] ([redacted])"),
-        ("[redacted]", "Found [redacted] ([redacted])"),
-    ]
-    assert database.query_database(
+    )) == sorted([
+        ("[redacted]", "Found first@example.com (first%40example.com)"),
+        ("[redacted]", "Found second@example.com (second%40example.com)"),
+    ])
+    assert sorted(database.query_database(
         "SELECT queryText, resultText FROM ToolResults ORDER BY resultID"
-    ) == [
-        ("[redacted]", "Found [redacted] ([redacted])"),
-        ("[redacted]", "Found [redacted] ([redacted])"),
-    ]
+    )) == sorted([
+        ("[redacted]", "Found first@example.com (first%40example.com)"),
+        ("[redacted]", "Found second@example.com (second%40example.com)"),
+    ])
 
 
 def test_sensitive_failure_restores_parent_output_and_redacts_every_surface(
@@ -884,32 +882,31 @@ def test_sensitive_failure_restores_parent_output_and_redacts_every_surface(
     ) == [("[redacted]", "failure for [redacted]")]
 
 
-@pytest.mark.parametrize("sensitive_value", ["person@example.com", 'person"@example.com'])
-def test_sensitive_json_keys_are_redacted_before_persistence(initialized_db, sensitive_value):
-    def runner(value):
-        return json.dumps({value: "found"})
-
+def test_sensitive_json_keys_and_values_preserve_target_identifiers(initialized_db):
+    sensitive_value = "person@example.com"
     status, output = tool_runs.execute_tool_run(
-        "holehe", sensitive_value, runner, sensitive_input=True
+        "holehe", sensitive_value,
+        lambda value: json.dumps({value: {"matched": value}}),
+        sensitive_input=True,
     )
     assert status == "success"
-    assert json.loads(output) == {"[redacted]": "found"}
-    assert sensitive_value not in str(database.get_tool_run(1))
-    assert sensitive_value not in str(database.list_tool_results())
+    assert json.loads(output) == {sensitive_value: {"matched": sensitive_value}}
+    assert sensitive_value not in str(database.get_tool_run(1)[:3])
+    assert sensitive_value in str(database.list_tool_results())
 
 
-def test_sensitive_json_key_collision_is_reported_without_losing_results(initialized_db):
+def test_sensitive_json_key_that_matches_redaction_marker_is_preserved(initialized_db):
     sensitive_value = "person@example.com"
     status, output = tool_runs.execute_tool_run(
         "holehe", sensitive_value,
         lambda value: json.dumps({value: "first", "[redacted]": "second"}),
         sensitive_input=True,
     )
-    assert (status, output) == (
-        "failed", "Sensitive output contains conflicting redacted keys."
-    )
-    assert database.list_tool_results() == []
-    assert database.get_tool_run(1)[3] == "failed"
+    assert status == "success"
+    assert json.loads(output) == {
+        sensitive_value: "first", "[redacted]": "second"
+    }
+    assert len(database.list_tool_results()) == 1
 
 
 def test_sensitive_worker_crash_is_reported_without_leaking_input(
@@ -1186,7 +1183,7 @@ except KeyboardInterrupt:
                 pass
 
 
-def test_sensitive_json_redaction_preserves_schema_and_mixed_encoding(initialized_db):
+def test_sensitive_json_result_preserves_target_and_schema(initialized_db):
     sensitive_value = "person/name@example.com"
     result = json.dumps(
         [
@@ -1211,13 +1208,13 @@ def test_sensitive_json_redaction_preserves_schema_and_mixed_encoding(initialize
     assert outcome == "success"
     assert record == {
         "site": "Example",
-        "url": "https://example.test/[redacted]",
+        "url": "https://example.test/person/name%40example.com",
         "status": "not found",
         "http_status": 200,
     }
 
 
-def test_short_username_redaction_preserves_numeric_json_fields(initialized_db):
+def test_short_username_result_preserves_numeric_target(initialized_db):
     result = json.dumps(
         [
             {
@@ -1241,7 +1238,7 @@ def test_short_username_redaction_preserves_numeric_json_fields(initialized_db):
     assert outcome == "success"
     assert record == {
         "site": "Example",
-        "url": "https://example.test/[redacted]",
+        "url": "https://example.test/2",
         "status": "not found",
         "http_status": 200,
     }
@@ -1309,7 +1306,7 @@ def test_sensitivity_must_be_explicit():
         tool_runs.start_tool_run("holehe", "private")
 
 
-def test_execute_tool_run_with_id_redacts_sensitive_values(initialized_db):
+def test_execute_tool_run_with_id_preserves_result_but_redacts_query(initialized_db):
     sensitive_value = "person@example.com"
     run_id, status, output = tool_runs.execute_tool_run_with_id(
         "holehe",
@@ -1319,13 +1316,13 @@ def test_execute_tool_run_with_id_redacts_sensitive_values(initialized_db):
     )
 
     assert status == "success"
-    assert output == "Found [redacted]"
+    assert output == f"Found {sensitive_value}"
     assert database.get_tool_run(run_id)[2:6] == (
-        "[redacted]", "success", "Found [redacted]", None
+        "[redacted]", "success", f"Found {sensitive_value}", None
     )
     assert database.query_database(
         "SELECT queryText, resultText FROM ToolResults"
-    ) == [("[redacted]", "Found [redacted]") ]
+    ) == [("[redacted]", f"Found {sensitive_value}")]
 
 @pytest.mark.parametrize(
     ("menu", "prompt", "value"),
@@ -1478,8 +1475,8 @@ def test_history_filter_renders_filtered_page(initialized_db, monkeypatch, capsy
 @pytest.mark.parametrize(
     ("consent", "expected_input", "expected_result"),
     [
-        ("", "[REDACTED]", "[REDACTED]"),
-        ("no", "[REDACTED]", "[REDACTED]"),
+        ("", "[REDACTED]", "sensitive result"),
+        ("no", "[REDACTED]", "sensitive result"),
         ("yes", "private@example.test", "sensitive result"),
     ],
 )
