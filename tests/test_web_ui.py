@@ -489,6 +489,20 @@ def test_invalid_ui_tokens_are_rejected(monkeypatch, operator, viewer):
         web_ui._configured_tokens()
 
 
+def test_token_validation_does_not_estimate_entropy(monkeypatch):
+    # Runtime checks format and role separation only. Operators must generate
+    # tokens with a cryptographically secure random generator.
+    operator = "a" * 40
+    viewer = "b" * 40
+    monkeypatch.setenv("OSINTBEAST_OPERATOR_TOKEN", operator)
+    monkeypatch.setenv("OSINTBEAST_VIEWER_TOKEN", viewer)
+
+    assert web_ui._configured_tokens() == {
+        "operator": operator,
+        "viewer": viewer,
+    }
+
+
 def test_localhost_resolution_must_only_return_loopback(monkeypatch):
     monkeypatch.setattr(
         web_ui.socket,
