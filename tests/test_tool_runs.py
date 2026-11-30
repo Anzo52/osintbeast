@@ -1603,7 +1603,9 @@ def test_idempotent_request_hash_uses_hmac_sha256(monkeypatch):
         ensure_ascii=False,
         separators=(",", ":"),
     ).encode("utf-8")
-    expected = hmac.new(secret.encode("utf-8"), request_data, hashlib.sha256).hexdigest()
+    expected = hmac.new(
+        secret.encode("utf-8"), request_data, hashlib.sha256
+    ).hexdigest()
 
     assert actual == expected
     assert len(actual) == 64
@@ -1613,7 +1615,9 @@ def test_idempotent_request_hash_changes_with_secret_and_request(monkeypatch):
     monkeypatch.setenv("OSINTBEAST_IDEMPOTENCY_SECRET", "a" * 32)
     first = tool_runs.idempotent_request_hash("holehe", "person@example.com")
 
-    assert tool_runs.idempotent_request_hash("holehe", "person@example.com") == first
+    assert (
+        tool_runs.idempotent_request_hash("holehe", "person@example.com") == first
+    )
 
     monkeypatch.setenv("OSINTBEAST_IDEMPOTENCY_SECRET", "b" * 32)
     assert tool_runs.idempotent_request_hash("holehe", "person@example.com") != first
