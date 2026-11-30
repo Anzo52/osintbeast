@@ -16,7 +16,7 @@ class FakeResult:
     lastrowid = 41
 
     def __init__(self, rows=None, rowcount=1):
-        self.rows = rows or [("platform",), ("platformID",)]
+        self.rows = rows if rows is not None else [("platform",), ("platformID",)]
         self.rowcount = rowcount
 
     def fetchall(self):
