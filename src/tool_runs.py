@@ -277,7 +277,7 @@ def start_idempotent_tool_run(
     """Create or return the run associated with one launch request."""
     if not isinstance(sensitive_input, bool):
         raise TypeError("sensitive_input must be a boolean.")
-    stored_query = REDACTED if sensitive_input else query_text
+    stored_query = query_text
     return database.start_idempotent_tool_run(
         tool_name,
         stored_query,
