@@ -64,6 +64,8 @@ def _search_worker(username: str, connection, search_function=None):
             status = result.get("status")
             if status is None:
                 raise RuntimeError(f"Sherlock returned a result without status for {site}.")
+            if str(status.status).casefold() != "claimed":
+                continue
             records.append({
                 "site": site,
                 "url": result.get("url_user", ""),
