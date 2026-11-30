@@ -391,7 +391,7 @@ def test_saved_results_preserve_targets_and_remain_bounded(
     assert row[2:4] == ("private@example.com", expected)
 
 
-def test_saved_results_remain_bounded_without_redacting_targets(tmp_path, monkeypatch):
+def test_saved_results_remain_bounded_and_show_targets(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "capped-redaction.db"))
     database.setup_database()
     database.save_tool_result("maigret", "alice", "alice alice alice")
