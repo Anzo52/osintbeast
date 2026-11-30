@@ -1546,7 +1546,7 @@ def test_helix_run_options_are_persisted_for_recovery(service):
 def test_helix_submission_validates_and_persists_options(service, monkeypatch):
     launch = Mock(return_value=True)
     monkeypatch.setattr(service, "_launch", launch)
-    options = {"sources": ["maigret"], "concurrency": 15, "controls": None, "controls": None}
+    options = {"sources": ["maigret"], "concurrency": 15}
 
     run_id = service.submit("helix", "alice", options=options)
 
@@ -1554,6 +1554,7 @@ def test_helix_submission_validates_and_persists_options(service, monkeypatch):
         "sources": ["maigret"],
         "nsfw": False,
         "concurrency": 15,
+        "controls": None,
         "include_off": False,
         "recover": True,
         "as_browser": False,
