@@ -120,7 +120,7 @@ def _make_handler(tokens):
             try:
                 if self.path == "/api/runs":
                     rows = database.list_tool_runs(
-                        limit=100, redact_sensitive=True
+                        limit=100
                     )
                     keys = (
                         "id", "tool", "query", "status", "started_at",
@@ -187,7 +187,6 @@ def _make_handler(tokens):
                     tool_name,
                     query_text,
                     runner,
-                    sensitive_input=tool_name == "holehe",
                 )
             except UnexpectedToolError:
                 _LOG.exception("Unexpected sensitive tool failure")
