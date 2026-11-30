@@ -364,11 +364,6 @@ def _build_parser():
         prog="osintbeast",
         description="Run authorized OSINT workflows or start the interactive menu.",
     )
-    parser.add_argument(
-        "--show-target-input",
-        action="store_true",
-        help="show email and username input while typing in the interactive menu",
-    )
     commands = parser.add_subparsers(dest="command")
 
     initialize = commands.add_parser("init-db", help="initialize the local database")
@@ -439,8 +434,6 @@ def _build_parser():
 def cli(argv=None):
     parser = _build_parser()
     argv = sys.argv[1:] if argv is None else list(argv)
-    options = argv[:argv.index("--")] if "--" in argv else argv
-    if not any(arg in ("-h", "--help") for arg in options):
         if argv and argv[0] == "check-email" and len(argv) > 1:
             if argv[1].startswith("-") and argv[1] != "--":
                 argv.insert(1, "--")
@@ -450,9 +443,7 @@ def cli(argv=None):
     args = parser.parse_args(argv)
     if args.command is None:
         while True:
-            main_menu(show_target_input=args.show_target_input)
-    if args.show_target_input:
-        parser.error("--show-target-input is only available for the interactive menu")
+            main_menu()
     try:
         return args.handler(args)
     except (OSError, RuntimeError, ValueError, *database.DATABASE_ERRORS) as exc:
