@@ -361,7 +361,7 @@ def test_menu_accepts_leading_hyphen_identifiers(
         return result
 
     monkeypatch.setattr(main, "TerminalMenu", FakeMenu)
-    monkeypatch.setattr(checkers, "getpass", lambda prompt: identifier)
+    monkeypatch.setattr("builtins.input", lambda prompt: identifier)
     monkeypatch.setattr(main, target, runner)
 
     main.main_menu()
@@ -572,7 +572,7 @@ def test_export_expands_home_and_creates_parent(initialized_db, monkeypatch, tmp
     main.export_selected_runs()
 
     exported = json.loads((tmp_path / "nested" / "selected.json").read_text())
-    assert exported[0]["input"] == "[REDACTED]"
+    assert exported[0]["input"] == "private"
 
 
 def test_export_reports_success_and_cleanup_warning(
@@ -703,7 +703,7 @@ def test_cli_saves_success(
     assert (result["output"] if isinstance(result, dict) else result) in output
     assert f"{tool.capitalize()} check saved to the database." in output
     assert database.query_database("SELECT toolName, queryText, status FROM ToolRuns") == [
-        (tool, tool_runs.REDACTED, "success")
+        (tool, query_text, "success")
     ]
 
 
@@ -792,8 +792,8 @@ def test_sensitive_targets_are_preserved_in_results_and_run_metadata(
     assert sorted(database.query_database(
         "SELECT queryText, resultText FROM ToolResults ORDER BY resultID"
     )) == sorted([
-        ("[redacted]", "Found first@example.com (first%40example.com)"),
-        ("[redacted]", "Found second@example.com (second%40example.com)"),
+        ("first@example.com", "Found first@example.com (first%40example.com)"),
+        ("second@example.com", "Found second@example.com (second%40example.com)"),
     ])
 
 
@@ -985,7 +985,7 @@ def test_sensitive_startup_failures_are_safe(initialized_db, monkeypatch, capfd,
         "holehe", secret, lambda _: "x", sensitive_input=True
     )
     assert (status, message) == ("failed", "Could not isolate sensitive tool runner.")
-    assert secret not in str(database.get_tool_run(1))
+    assert secret in str(database.get_tool_run(1))
     captured = capfd.readouterr()
     assert secret not in captured.out + captured.err + caplog.text
 
@@ -998,7 +998,7 @@ def test_sensitive_integration_timeout_message_is_preserved(initialized_db, tool
     status, message = tool_runs.execute_tool_run(
         tool, "private@example.com", fail, sensitive_input=True
     )
-    assert (status, message) == ("timed_out", f"{tool} timed out for [redacted]")
+    assert (status, message) == ("timed_out", f"{tool} timed out for private@example.com")
     assert database.get_tool_run(1)[3:6] == ("timed_out", None, message)
 
 
@@ -1199,7 +1199,7 @@ def test_execute_tool_run_with_id_preserves_result_and_query(initialized_db):
     assert status == "success"
     assert output == f"Found {sensitive_value}"
     assert database.get_tool_run(run_id)[2:6] == (
-        "[redacted]", "success", f"Found {sensitive_value}", None
+        sensitive_value, "success", f"Found {sensitive_value}", None
     )
     assert database.query_database(
         "SELECT queryText, resultText FROM ToolResults"
@@ -1268,7 +1268,7 @@ def test_maigret_menu_action_dispatches_username(monkeypatch):
 
     runner = Mock()
     monkeypatch.setattr(main, "TerminalMenu", FakeMenu)
-    monkeypatch.setattr(checkers, "getpass", lambda prompt: " user ")
+    monkeypatch.setattr("builtins.input", lambda prompt: " user ")
     monkeypatch.setattr(main, "run_maigret_check", runner)
     main.main_menu()
     runner.assert_called_once_with("user")
