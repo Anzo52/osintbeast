@@ -246,7 +246,7 @@ def reconcile_stale_tool_runs(older_than_seconds: int = 600) -> int:
 
 
 def get_tool_result(result_id: int) -> dict[str, Any] | None:
-    """Return a successful saved result without exposing its original query text."""
+    """Return a successful saved result with its original input metadata."""
     result_id = _validate_run_id(result_id)
     rows = _get_storage().query(
         """SELECT resultID, toolName, queryText, resultText, createdAt
