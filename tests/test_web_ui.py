@@ -831,7 +831,7 @@ def test_helix_options_are_advertised_and_passed_to_background_service(tmp_path,
         helix = tools[0]
         assert helix["name"] == "helix"
         assert {field["name"] for field in helix["options"]} == {
-            "sources", "nsfw", "concurrency", "include_off",
+            "sources", "nsfw", "concurrency", "controls", "include_off",
             "recover", "as_browser", "purpose",
         }
 
