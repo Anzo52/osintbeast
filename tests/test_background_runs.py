@@ -1125,7 +1125,7 @@ os._exit(0)
         restarted.close()
 
 
-def test_sensitive_running_run_is_not_replayed_after_restart(service):
+def test_holehe_running_run_is_not_replayed_after_restart(service):
     service.close()
     repo = Path(__file__).resolve().parents[1]
     script = """
