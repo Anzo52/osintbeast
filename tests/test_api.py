@@ -83,7 +83,7 @@ def test_create_and_get_run_delegates_to_shared_services(
     assert saved["status"] == 200
     assert saved["body"] == {
         "run_id": run_id, "tool": name,
-        "query": "[redacted]",
+        "query": "person@example.com",
         "status": "success",
         "result": "report", "error": None,
         "started_at": saved["body"]["started_at"], "finished_at": saved["body"]["finished_at"],
@@ -92,7 +92,7 @@ def test_create_and_get_run_delegates_to_shared_services(
     assert database.list_tool_results()[0][3] == "report"
 
 
-def test_api_redacts_sensitive_input_but_preserves_result(client, monkeypatch):
+def test_api_preserves_original_input_and_result(client, monkeypatch):
     sensitive_value = "person@example.com"
     _replace_holehe_runner(monkeypatch, lambda value: f"Found {value}")
 
@@ -104,10 +104,10 @@ def test_api_redacts_sensitive_input_but_preserves_result(client, monkeypatch):
     run_id = response["body"]["run_id"]
     saved = client("GET", f"/runs/{run_id}")["body"]
 
-    assert saved["query"] == "[redacted]"
+    assert saved["query"] == sensitive_value
     assert saved["result"] == f"Found {sensitive_value}"
     assert database.list_tool_results()[0][2:4] == (
-        "[redacted]", f"Found {sensitive_value}"
+        sensitive_value, f"Found {sensitive_value}"
     )
 
 
