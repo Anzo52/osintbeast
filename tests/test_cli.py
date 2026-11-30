@@ -52,7 +52,7 @@ def test_main_menu_ignores_cancelled_or_invalid_choices(monkeypatch, choice):
         (8, "run_sherlock_check", "Enter the username to check: "),
     ],
 )
-def test_visible_target_flag_reaches_each_menu_check(monkeypatch, choice, runner_name, prompt):
+def test_target_input_is_visible_by_default(monkeypatch, choice, runner_name, prompt):
     choices = iter([choice, 9])
 
     class FakeMenu:
@@ -67,22 +67,21 @@ def test_visible_target_flag_reaches_each_menu_check(monkeypatch, choice, runner
     monkeypatch.setattr(main, "TerminalMenu", FakeMenu)
     monkeypatch.setattr(main, runner_name, runner)
     monkeypatch.setattr("builtins.input", reader)
-    monkeypatch.setattr(checkers, "getpass", Mock(side_effect=AssertionError("unexpected getpass")))
 
     with pytest.raises(SystemExit) as exc:
-        main.cli(["--show-target-input"])
+        main.cli([])
 
     assert exc.value.code == 0
     reader.assert_called_once_with(prompt)
     runner.assert_called_once_with("target")
 
 
-def test_visible_target_flag_rejects_direct_commands(capsys):
+def test_removed_target_visibility_flag_is_rejected(capsys):
     with pytest.raises(SystemExit) as exc:
         main.cli(["--show-target-input", "list-tools"])
 
     assert exc.value.code == 2
-    assert "only available for the interactive menu" in capsys.readouterr().err
+    assert "unrecognized arguments" in capsys.readouterr().err
 
 
 def test_menu_reports_initialization_failure(monkeypatch, capsys):
@@ -358,7 +357,7 @@ def test_query_menu_offers_structured_run_history(monkeypatch):
 
 
 @pytest.mark.parametrize("choice", [0, 1])
-def test_saved_views_redact_metadata_and_errors_but_keep_results(
+def test_saved_views_show_original_metadata_and_errors(
     tmp_path, monkeypatch, capsys, choice
 ):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "legacy.db"))
@@ -385,12 +384,11 @@ def test_saved_views_redact_metadata_and_errors_but_keep_results(
     assert "holehe" in output
     if choice == 0:
         assert f"Run {run_id} | holehe" in output
-        assert "input='[redacted]'" in output
-        assert "Error: '[redacted] error'" in output
-        assert "private@example.com" not in output
+        assert "input='private@example.com'" in output
+        assert "Error: 'private@example.com error'" in output
     else:
         assert "SavedToolResult" in output
-        assert "query_text='[redacted]'" in output
+        assert "query_text='private@example.com'" in output
         assert "result_text='private@example.com result'" in output
 
 
@@ -599,7 +597,7 @@ def test_cli_returns_nonzero_for_database_execution_error(monkeypatch, capsys):
 
 
 @pytest.mark.parametrize("view", ["runs", "results"])
-def test_cli_query_redacts_metadata_and_errors_but_keeps_findings(
+def test_cli_query_shows_original_metadata_and_errors(
     tmp_path, monkeypatch, capsys, view
 ):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "legacy-cli.db"))
@@ -616,10 +614,8 @@ def test_cli_query_redacts_metadata_and_errors_but_keeps_findings(
 
     assert main.cli(["query", view]) == 0
     output = capsys.readouterr().out
-    assert "[redacted]" in output
-    assert "private@example.com error" not in output
-    if view == "runs":
-        assert "private@example.com" not in output
-    else:
-        assert "query_text='[redacted]'" in output
+    assert "private@example.com" in output
+    assert "private@example.com error" in output
+    if view == "results":
+        assert "query_text='private@example.com'" in output
         assert "result_text='private@example.com result'" in output
