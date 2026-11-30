@@ -132,8 +132,7 @@ def save_tool_result(
 
 
 def list_tool_results(
-    limit: int = 100, max_result_text_chars: int | None = None, *,
-    redact_sensitive: bool = False,
+    limit: int = 100, max_result_text_chars: int | None = None,
 ) -> list[tuple[Any, ...]]:
     """Return saved findings and original input metadata."""
     _validate_list_limit(limit)
@@ -154,7 +153,7 @@ def _validate_list_limit(limit: int) -> None:
 def list_tool_runs(
     limit: int = 20, offset: int = 0, tool_name: str | None = None,
     status: str | None = None, cursor: int | None = None,
-    before_run_id: int | None = None, *, redact_sensitive: bool = False,
+    before_run_id: int | None = None,
 ) -> list[tuple[Any, ...]]:
     """Return a bounded, newest-first run page using stable run-ID cursors."""
     _validate_list_limit(limit)
@@ -220,9 +219,7 @@ def _validate_run_id(run_id: int) -> int:
     return run_id
 
 
-def get_tool_run(
-    run_id: int, *, redact_sensitive: bool = False
-) -> tuple[Any, ...] | None:
+def get_tool_run(run_id: int) -> tuple[Any, ...] | None:
     """Return a run and its persisted result or error, if it exists."""
     run_id = _validate_run_id(run_id)
     rows = _get_storage().query(
@@ -248,9 +245,7 @@ def reconcile_stale_tool_runs(older_than_seconds: int = 600) -> int:
     return _get_storage().reconcile_stale_tool_runs(older_than_seconds)
 
 
-def get_tool_result(
-    result_id: int, *, redact_sensitive: bool = False
-) -> dict[str, Any] | None:
+def get_tool_result(result_id: int) -> dict[str, Any] | None:
     """Return a successful saved result without exposing its original query text."""
     result_id = _validate_run_id(result_id)
     rows = _get_storage().query(
@@ -271,12 +266,8 @@ def get_tool_result(
     }
 
 
-def export_tool_runs_json(
-    run_ids: list[int], include_sensitive: bool = False,
-) -> str:
+def export_tool_runs_json(run_ids: list[int]) -> str:
     """Export run inputs, findings, and errors as stored."""
-    if not isinstance(include_sensitive, bool):
-        raise ValueError("include_sensitive must be a boolean")
     if not isinstance(run_ids, list) or not run_ids or len(run_ids) > 500:
         raise ValueError("Select between 1 and 500 runs")
     for run_id in run_ids:
