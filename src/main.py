@@ -31,27 +31,27 @@ from tool_registry import get_supported_tools, is_tool_installed
 from tool_runs import execute_tool_run
 
 
-def main_menu(*, show_target_input=False):
+def main_menu():
     options = menu_ops()
     terminal_menu = TerminalMenu(options, title="OSINT Beast Main Menu")
     choice = terminal_menu.show()
 
-    actions = menu_actions(show_target_input=show_target_input)
+    actions = menu_actions()
     action = actions.get(choice) if isinstance(choice, int) else None
     if action:
         action()
 
-def menu_actions(*, show_target_input=False):
+def menu_actions():
     actions = {
         0: initialize_database,
         1: list_supported_tools,
         2: lambda: _download_tool_menu(download),
         3: lambda: _install_tool_menu(install),
-        4: lambda: _run_email_check_menu(run_holehe_check, show_input=show_target_input),
+        4: lambda: _run_email_check_menu(run_holehe_check),
         5: query_menu,
-        6: lambda: _run_username_check_menu(run_maigret_check, show_input=show_target_input),
-        7: lambda: _run_username_check_menu(run_helix_check, show_input=show_target_input),
-        8: lambda: _run_username_check_menu(run_sherlock_check, show_input=show_target_input),
+        6: lambda: _run_username_check_menu(run_maigret_check),
+        7: lambda: _run_username_check_menu(run_helix_check),
+        8: lambda: _run_username_check_menu(run_sherlock_check),
         9: lambda: (_ for _ in ()).throw(SystemExit(0)),
     }
     return actions
