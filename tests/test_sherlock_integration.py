@@ -16,12 +16,18 @@ def _spawned_search(username):
     if username != "user":
         return {}
     status = types.SimpleNamespace(status="Claimed", context=None)
+    available = types.SimpleNamespace(status="Available", context=None)
     return {
         "Example": {
             "status": status,
             "url_user": f"https://example.test/{username}",
             "http_status": 200,
-        }
+        },
+        "NotFound": {
+            "status": available,
+            "url_user": f"https://example.test/{username}/missing",
+            "http_status": 404,
+        },
     }
 
 
