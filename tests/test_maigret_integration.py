@@ -72,7 +72,7 @@ def test_real_maigret_api_with_mocked_site_check(monkeypatch):
     output = json.loads(maigret_integration.run_maigret("user"))
     assert len(output) == 1
     assert output[0]["status"] == "Claimed"
-    assert output[0]["url"] == "https://example.test/[redacted]"
+    assert output[0]["url"] == "https://example.test/user"
 
 
 def test_search_timeout_is_propagated(monkeypatch):
