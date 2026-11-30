@@ -277,70 +277,6 @@ def test_sensitivity_must_be_boolean(initialized_db, sensitive_input):
     assert database.list_tool_runs() == []
 
 
-def test_sensitivity_is_required(initialized_db):
-    runner = Mock()
-    with pytest.raises(TypeError):
-        tool_runs.execute_tool_run("holehe", "private", runner)
-    runner.assert_not_called()
-    assert database.list_tool_runs() == []
-
-
-@pytest.mark.parametrize(
-    ("outcome", "error"),
-    [("success", None), ("failed", RuntimeError("private input error")),
-     ("timed_out", TimeoutError("private input timeout"))],
-)
-def test_sensitive_run_redacts_persistence(initialized_db, outcome, error):
-    def runner(value):
-        assert value == "private input"
-        if error is not None:
-            raise error
-        return "private input result"
-
-    status, value = tool_runs.execute_tool_run(
-        "holehe", "private input", runner, sensitive_input=True
-    )
-    assert status == outcome
-    assert value == (
-        "private input result" if error is None else str(error).replace("private input", "[redacted]")
-    )
-    assert database.query_database(
-        "SELECT queryText, status, resultText, errorText FROM ToolRuns"
-    ) == [(
-        tool_runs.REDACTED, outcome,
-        value if error is None else None,
-        value if error is not None else None,
-    )]
-    assert database.query_database(
-        "SELECT queryText, resultText FROM ToolResults"
-    ) == ([(tool_runs.REDACTED, value)] if error is None else [])
-
-
-def test_sensitive_existing_run_must_already_be_redacted(initialized_db):
-    run_id = database.start_tool_run("holehe", "private input")
-    runner = Mock()
-    with pytest.raises(ValueError, match="redacted running record"):
-        tool_runs.execute_tool_run(
-            "holehe", "private input", runner, run_id=run_id, sensitive_input=True
-        )
-    runner.assert_not_called()
-    assert database.get_tool_run(run_id)[3] == "running"
-
-
-def test_sensitive_existing_redacted_run_is_completed(initialized_db):
-    run_id = database.start_tool_run("holehe", tool_runs.REDACTED)
-    assert tool_runs.execute_tool_run(
-        "holehe", "private input", lambda value: f"result: {value}",
-        run_id=run_id, sensitive_input=True,
-    ) == ("success", "result: private input")
-    assert database.get_tool_run(run_id)[2:6] == (
-        tool_runs.REDACTED, "success", "result: private input", None
-    )
-    assert database.query_database(
-        "SELECT queryText, resultText FROM ToolResults"
-    ) == [(tool_runs.REDACTED, "result: private input")]
-
-
 def test_non_text_output_is_recorded_as_a_failure(initialized_db):
     status, message = tool_runs.execute_tool_run(
         "helix", "test", lambda _: None, sensitive_input=False
@@ -487,15 +423,9 @@ def test_export_tool_runs_json_escapes_content_and_handles_empty_results(
         database.export_tool_runs_json([malformed_id, empty_id])
     )
 
-    assert exported[0]["input"] == "[REDACTED]"
+    assert exported[0]["input"] == 'user,"example"'
     assert exported[0]["result"] == malformed
     assert exported[1]["result"] == ""
-    included = json.loads(
-        database.export_tool_runs_json([malformed_id, empty_id], include_sensitive=True)
-    )
-    assert included[0]["input"] == 'user,"example"'
-    assert included[0]["result"] == malformed
-    assert included[1]["result"] == ""
 
 
 def test_export_tool_runs_json_rejects_missing_or_invalid_ids(initialized_db):
@@ -531,7 +461,7 @@ def test_history_menu_filters_and_inspects_results(
     main.run_history_menu()
 
     output = capsys.readouterr().out
-    assert f"Run {failed_id} | holehe | input='[redacted]' | failed" in output
+    assert f"Run {failed_id} | holehe | input='target' | failed" in output
     assert "Error: 'broken output'" in output
     assert output.count(f"Run {first_id} |") == 1
     assert output.count(f"Run {success_id} |") == 1
@@ -593,14 +523,14 @@ def test_history_filter_failure_preserves_page_and_filters(
     assert "No matching runs." not in output
 
 
-def test_export_selected_runs_creates_json_with_explicit_sensitive_opt_in(
+def test_export_selected_runs_creates_json_with_original_values(
     initialized_db, monkeypatch, tmp_path, capsys
 ):
     result = '{"matched":\nfalse}'
     run_id = database.start_tool_run("holehe", "person@example.com")
     database.finish_tool_run(run_id, "success", result_text=result)
     output_path = tmp_path / "selected.json"
-    answers = iter([str(run_id), str(output_path), "yes"])
+    answers = iter([str(run_id), str(output_path)])
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
 
     main.export_selected_runs()
@@ -612,7 +542,7 @@ def test_export_selected_runs_creates_json_with_explicit_sensitive_opt_in(
     assert f"Exported 1 run(s) to {output_path}." in capsys.readouterr().out
 
     original_content = output_path.read_bytes()
-    answers = iter([str(run_id), str(output_path), "yes"])
+    answers = iter([str(run_id), str(output_path)])
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
     main.export_selected_runs()
 
@@ -786,7 +716,7 @@ def test_cli_reports_and_records_failure(initialized_db, monkeypatch, capsys):
     ]
 
 
-def test_sensitive_targets_are_preserved_in_results_but_not_logs_or_run_metadata(
+def test_sensitive_targets_are_preserved_in_results_and_run_metadata(
     initialized_db, tmp_path, capfd, caplog
 ):
     sensitive_values = ("first@example.com", "second@example.com")
@@ -856,8 +786,8 @@ def test_sensitive_targets_are_preserved_in_results_but_not_logs_or_run_metadata
     assert sorted(database.query_database(
         "SELECT queryText, resultText FROM ToolRuns ORDER BY runID"
     )) == sorted([
-        ("[redacted]", "Found first@example.com (first%40example.com)"),
-        ("[redacted]", "Found second@example.com (second%40example.com)"),
+        ("first@example.com", "Found first@example.com (first%40example.com)"),
+        ("second@example.com", "Found second@example.com (second%40example.com)"),
     ])
     assert sorted(database.query_database(
         "SELECT queryText, resultText FROM ToolResults ORDER BY resultID"
@@ -867,37 +797,7 @@ def test_sensitive_targets_are_preserved_in_results_but_not_logs_or_run_metadata
     ])
 
 
-def test_sensitive_failure_restores_parent_output_and_redacts_every_surface(
-    initialized_db, capfd, caplog
-):
-    sensitive_value = "private@example.com"
-    streams = (sys.stdout, sys.stderr)
-    logging_disable = logging.root.manager.disable
-
-    def fail_with_output(value):
-        print(f"stdout {value}")
-        print(f"stderr {value}", file=sys.stderr)
-        _TEST_LOGGER.error("log %s", value)
-        raise ValueError(f"failure for {value}")
-
-    outcome, message = tool_runs.execute_tool_run(
-        "holehe", sensitive_value, fail_with_output, sensitive_input=True
-    )
-
-    captured = capfd.readouterr()
-    assert (outcome, message) == ("failed", "failure for [redacted]")
-    assert sensitive_value not in captured.out + captured.err
-    assert sensitive_value not in caplog.text
-    assert sensitive_value not in str(database.get_tool_run(1))
-    assert sys.stdout is streams[0]
-    assert sys.stderr is streams[1]
-    assert logging.root.manager.disable == logging_disable
-    assert database.query_database(
-        "SELECT queryText, errorText FROM ToolRuns"
-    ) == [("[redacted]", "failure for [redacted]")]
-
-
-def test_sensitive_json_keys_and_values_preserve_target_identifiers(initialized_db):
+def test_json_keys_and_values_preserve_target_identifiers(initialized_db):
     sensitive_value = "person@example.com"
     status, output = tool_runs.execute_tool_run(
         "holehe", sensitive_value,
@@ -906,11 +806,11 @@ def test_sensitive_json_keys_and_values_preserve_target_identifiers(initialized_
     )
     assert status == "success"
     assert json.loads(output) == {sensitive_value: {"matched": sensitive_value}}
-    assert sensitive_value not in str(database.get_tool_run(1)[:3])
+    assert sensitive_value in str(database.get_tool_run(1)[:3])
     assert sensitive_value in str(database.list_tool_results())
 
 
-def test_sensitive_json_key_that_matches_redaction_marker_is_preserved(initialized_db):
+def test_json_key_matching_old_marker_is_preserved(initialized_db):
     sensitive_value = "person@example.com"
     status, output = tool_runs.execute_tool_run(
         "holehe", sensitive_value,
@@ -924,7 +824,7 @@ def test_sensitive_json_key_that_matches_redaction_marker_is_preserved(initializ
     assert len(database.list_tool_results()) == 1
 
 
-def test_sensitive_worker_crash_is_reported_without_leaking_input(
+def test_sensitive_worker_crash_is_reported_without_worker_output(
     initialized_db, capfd
 ):
     sensitive_value = "crash@example.com"
@@ -939,7 +839,7 @@ def test_sensitive_worker_crash_is_reported_without_leaking_input(
     assert status == "failed"
     assert message == "Sensitive tool worker exited without returning an outcome."
     assert sensitive_value not in capfd.readouterr().err
-    assert sensitive_value not in str(database.get_tool_run(1))
+    assert sensitive_value in str(database.get_tool_run(1))
 
 
 def _send_test_response(connection, serialized_runner, query):
@@ -992,25 +892,6 @@ def test_invalid_sensitive_ipc_is_safe(initialized_db, monkeypatch, capfd, caplo
     assert "private@example.com" not in capfd.readouterr().out + caplog.text
 
 
-def test_sensitive_ipc_error_is_redacted_again_in_parent(initialized_db, monkeypatch):
-    monkeypatch.setattr(tool_runs, "_sensitive_runner_worker", _send_unredacted_response)
-    status, message = tool_runs.execute_tool_run(
-        "holehe", "private@example.com", lambda _: "unused", sensitive_input=True
-    )
-    assert (status, message) == ("failed", "[redacted]")
-    assert "private@example.com" not in str(database.get_tool_run(1))
-
-
-def test_sensitive_unexpected_ipc_fields_are_redacted(initialized_db, monkeypatch):
-    monkeypatch.setattr(tool_runs, "_sensitive_runner_worker", _send_unredacted_unexpected)
-    secret = "private@example.com"
-    with pytest.raises(tool_runs.UnexpectedToolError) as raised:
-        tool_runs.execute_tool_run("holehe", secret, lambda _: "unused", sensitive_input=True)
-    assert secret not in "".join(traceback.format_exception(raised.value))
-    assert raised.value.remote_frames == ("[redacted]",)
-    assert secret not in str(database.get_tool_run(1))
-
-
 def test_sensitive_worker_serialization_failure_is_safe(initialized_db, capfd, caplog):
     def fail_serialization(value):
         def fail(*args, **kwargs):
@@ -1026,7 +907,7 @@ def test_sensitive_worker_serialization_failure_is_safe(initialized_db, capfd, c
     assert (status, message) == (
         "failed", "Sensitive tool worker exited without returning an outcome."
     )
-    assert secret not in str(database.get_tool_run(1))
+    assert secret in str(database.get_tool_run(1))
     captured = capfd.readouterr()
     assert secret not in captured.out + captured.err + caplog.text
 
@@ -1259,22 +1140,7 @@ def test_short_username_result_preserves_numeric_target(initialized_db):
     }
 
 
-@pytest.mark.parametrize("query", ["a", "2"])
-def test_short_username_redaction_does_not_replace_substrings(query):
-    result = json.dumps({
-        "status": "data and 200",
-        "url": f"https://example.test/{query}",
-        "message": f"found {query}, not data or 200",
-    })
-
-    record = json.loads(tool_runs.redact_sensitive_output(result, query))
-
-    assert record["status"] == "data and 200"
-    assert record["url"] == "https://example.test/[redacted]"
-    assert record["message"] == "found [redacted], not data or 200"
-
-
-def test_sensitive_values_are_redacted_from_errors(
+def test_sensitive_values_are_preserved_in_errors(
     initialized_db, monkeypatch, capsys
 ):
     sensitive_value = "person@example.com"
@@ -1287,10 +1153,10 @@ def test_sensitive_values_are_redacted_from_errors(
     main.run_holehe_check(sensitive_value)
 
     output = capsys.readouterr().out
-    assert sensitive_value not in output
+    assert sensitive_value in output
     assert database.query_database(
         "SELECT queryText, errorText FROM ToolRuns"
-    ) == [("[redacted]", "request failed for [redacted]")]
+    ) == [(sensitive_value, f"request failed for {sensitive_value}")]
 
 
 def test_sensitive_unexpected_failure_is_recorded_and_propagated(initialized_db):
@@ -1309,7 +1175,7 @@ def test_sensitive_unexpected_failure_is_recorded_and_propagated(initialized_db)
     assert "fail" in error.value.remote_frames
     assert database.query_database(
         "SELECT queryText, status, errorText FROM ToolRuns"
-    ) == [("[redacted]", "failed", "holehe failed unexpectedly (TypeError).")]
+    ) == [(sensitive_value, "failed", "holehe failed unexpectedly (TypeError).")]
 
 
 def test_sensitivity_must_be_explicit():
@@ -1321,7 +1187,7 @@ def test_sensitivity_must_be_explicit():
         tool_runs.start_tool_run("holehe", "private")
 
 
-def test_execute_tool_run_with_id_preserves_result_but_redacts_query(initialized_db):
+def test_execute_tool_run_with_id_preserves_result_and_query(initialized_db):
     sensitive_value = "person@example.com"
     run_id, status, output = tool_runs.execute_tool_run_with_id(
         "holehe",
@@ -1337,69 +1203,7 @@ def test_execute_tool_run_with_id_preserves_result_but_redacts_query(initialized
     )
     assert database.query_database(
         "SELECT queryText, resultText FROM ToolResults"
-    ) == [("[redacted]", f"Found {sensitive_value}")]
-
-@pytest.mark.parametrize(
-    ("menu", "prompt", "value"),
-    [
-        (
-            checkers._run_email_check_menu,
-            "Enter the email to check: ",
-            "person@example.com",
-        ),
-        (
-            checkers._run_username_check_menu,
-            "Enter the username to check: ",
-            "private_user",
-        ),
-    ],
-)
-def test_sensitive_inputs_use_non_echoing_prompts(monkeypatch, capsys, menu, prompt, value):
-    seen = []
-    monkeypatch.setattr(
-        checkers,
-        "getpass",
-        lambda actual_prompt: seen.append(actual_prompt) or value,
-    )
-    runner = Mock()
-
-    menu(runner)
-
-    assert seen == [prompt]
-    runner.assert_called_once_with(value)
-    assert value not in capsys.readouterr().out
-
-
-@pytest.mark.parametrize(
-    ("menu", "value"),
-    [
-        (checkers._run_email_check_menu, "person@example.com"),
-        (checkers._run_username_check_menu, "private_user"),
-    ],
-)
-def test_sensitive_prompt_refuses_echoing_fallback(monkeypatch, capsys, menu, value):
-    input_calls = []
-
-    def insecure_getpass(_prompt):
-        warnings.warn("terminal echo is enabled", checkers.GetPassWarning)
-        return input("fallback: ")
-
-    def fallback_input(_prompt):
-        input_calls.append(True)
-        return value
-
-    monkeypatch.setattr(checkers, "getpass", insecure_getpass)
-    monkeypatch.setattr("builtins.input", fallback_input)
-    runner = Mock()
-
-    menu(runner)
-
-    output = capsys.readouterr().out
-    assert "Unable to securely read sensitive input" in output
-    assert value not in output
-    assert input_calls == []
-    runner.assert_not_called()
-
+    ) == [(sensitive_value, f"Found {sensitive_value}")]
 
 def test_database_failure_after_execution_is_reported(initialized_db, monkeypatch, capsys):
     monkeypatch.setattr(main, "run_maigret", Mock(return_value="output"))
@@ -1485,54 +1289,6 @@ def test_history_filter_renders_filtered_page(initialized_db, monkeypatch, capsy
     output = capsys.readouterr().out
     assert output.count(f"Run {matching_id} | holehe") == 2
     assert output.count(f"Run {other_id} | maigret") == 1
-
-
-@pytest.mark.parametrize(
-    ("consent", "expected_input", "expected_result"),
-    [
-        ("", "[REDACTED]", "sensitive result"),
-        ("no", "[REDACTED]", "sensitive result"),
-        ("yes", "private@example.test", "sensitive result"),
-    ],
-)
-def test_export_selected_runs_obeys_sensitive_consent(
-    initialized_db, monkeypatch, tmp_path, capsys,
-    consent, expected_input, expected_result,
-):
-    run_id = database.start_tool_run("holehe", "private@example.test")
-    database.finish_tool_run(run_id, "success", result_text="sensitive result")
-    output_path = tmp_path / "runs.json"
-    inputs = iter((str(run_id), str(output_path), consent))
-    monkeypatch.setattr("builtins.input", lambda prompt: next(inputs))
-
-    main.export_selected_runs()
-
-    if consent == "yes" and os.name == "nt":
-        assert not output_path.exists()
-        assert "Sensitive exports are disabled on Windows" in capsys.readouterr().out
-        return
-    record = json.loads(output_path.read_text(encoding="utf-8"))[0]
-    assert record["input"] == expected_input
-    assert record["result"] == expected_result
-    if os.name == "posix":
-        assert stat.S_IMODE(output_path.stat().st_mode) == 0o600
-    assert "Exported 1 run(s)" in capsys.readouterr().out
-
-
-def test_sensitive_export_is_disabled_on_windows(
-    initialized_db, monkeypatch, tmp_path, capsys
-):
-    run_id = database.start_tool_run("holehe", "private@example.test")
-    database.finish_tool_run(run_id, "success", result_text="sensitive result")
-    output_path = tmp_path / "runs.json"
-    inputs = iter((str(run_id), str(output_path), "yes"))
-    monkeypatch.setattr("builtins.input", lambda prompt: next(inputs))
-    monkeypatch.setattr(main.os, "name", "nt")
-
-    main.export_selected_runs()
-
-    assert not output_path.exists()
-    assert "Sensitive exports are disabled on Windows" in capsys.readouterr().out
 
 
 def test_export_does_not_overwrite_existing_file(initialized_db, tmp_path):
