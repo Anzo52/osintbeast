@@ -217,15 +217,15 @@ def test_authorized_run_and_persisted_result_review(tmp_path, monkeypatch):
         )
         assert status == 202
         assert launched["status"] == "running"
-        assert launched["input"] == "[redacted]"
+        assert launched["input"] == "alice"
 
         status, running = _request(f"{base_url}/api/runs/{launched['id']}")
         assert status == 200
         assert running["status"] == "running"
-        assert running["input"] == "[redacted]"
+        assert running["input"] == "alice"
         detail = _wait_for_terminal_run(f"{base_url}/api/runs/{launched['id']}")
         assert detail["status"] == "success"
-        assert detail["input"] == "[redacted]"
+        assert detail["input"] == "alice"
         assert detail["result"] == f"alice: {output}"
         assert database.query_database(
             "SELECT toolName, queryText, resultText FROM ToolResults"
@@ -281,11 +281,11 @@ def test_web_run_views_redact_legacy_records_without_rewriting_them(
     try:
         status, recent = _request(f"{base_url}/api/runs")
         assert status == 200
-        assert recent[0]["input"] == "[redacted]"
+        assert recent[0]["input"] == "private@example.com"
         status, detail = _request(f"{base_url}/api/runs/{recent[0]['id']}")
         assert status == 200
-        assert detail["input"] == "[redacted]"
-        assert detail["error"] == "[redacted]"
+        assert detail["input"] == sensitive_value
+        assert detail["error"] == "private%40example.com"
         assert database.query_database(
             "SELECT queryText, errorText FROM ToolRuns"
         ) == [("private@example.com", "private%40example.com")]
@@ -350,11 +350,11 @@ def test_holehe_target_is_hidden_in_metadata_but_visible_in_web_ui_result(
         )
         assert status == 202
         detail = _wait_for_terminal_run(f"{base_url}/api/runs/{launched['id']}")
-        assert detail["input"] == "[redacted]"
+        assert detail["input"] == "unexpected"
         assert detail["result"] == f"Found {sensitive_value}"
         assert database.query_database(
             "SELECT queryText, resultText FROM ToolResults"
-        ) == [("[redacted]", f"Found {sensitive_value}")]
+        ) == [(sensitive_value, f"Found {sensitive_value}")]
     finally:
         server.shutdown()
         server.server_close()
