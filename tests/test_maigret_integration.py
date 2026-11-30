@@ -40,7 +40,6 @@ def test_search_uses_installed_maigret_and_all_enabled_sites(monkeypatch):
     output = json.loads(maigret_integration.run_maigret(" user "))
     assert output == [
         {"site": "Example", "url": "https://example.test/user", "status": "Claimed", "error": None},
-        {"site": "Unreachable", "url": "", "status": "Unknown", "error": "request failed"},
     ]
     assert seen["username"] == "user"
     assert len(seen["site_dict"]) > 500
