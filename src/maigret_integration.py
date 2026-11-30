@@ -59,6 +59,8 @@ def run_maigret(username: str) -> str:
         status = result.get("status")
         if status is None:
             raise RuntimeError(f"Maigret returned a result without status for {site}.")
+        if str(status.status).casefold() != "claimed":
+            continue
         records.append({
             "site": site,
             "url": result.get("url_user", ""),
