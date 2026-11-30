@@ -60,7 +60,7 @@ def test_run_helix_calls_builtin_api_and_returns_json(monkeypatch):
     assert seen == [(
         "user",
         {
-            "sources": "builtin", "nsfw": False, "concurrency": None,
+            "sources": "builtin", "nsfw": False, "concurrency": None, "controls": None,
             "include_off": False, "recover": True, "as_browser": False,
             "purpose": "",
         },
@@ -126,7 +126,7 @@ def test_validate_helix_options_accepts_source_selection_and_tuning():
     options = helix_integration.validate_options({
         "sources": ["wmn", "maigret"],
         "nsfw": True,
-        "concurrency": 25,
+        "concurrency": 25, "controls": None,
         "include_off": True,
         "recover": False,
         "as_browser": True,
@@ -148,6 +148,8 @@ def test_validate_helix_options_accepts_source_selection_and_tuning():
     {"sources": ["unknown"]},
     {"concurrency": 0},
     {"concurrency": 1001},
+    {"controls": 2},
+    {"controls": 21},
     {"nsfw": "yes"},
     {"purpose": "x" * 501},
     {"unknown": True},
