@@ -281,6 +281,44 @@ class BackgroundRuns:
         self._recover()
         self._schedule_retry()
 
+
+    def _options_path(self, run_id):
+        return self._spool_dir / f"run-{run_id}.options.json"
+
+    def _write_run_options(self, run_id, options):
+        if options is None:
+            return
+        destination = self._options_path(run_id)
+        descriptor, temporary = tempfile.mkstemp(prefix=".options-", dir=self._spool_dir)
+        try:
+            os.fchmod(descriptor, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                descriptor = None
+                json.dump(options, stream, ensure_ascii=False, separators=(",", ":"))
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, destination)
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+
+    def _load_run_options(self, run_id):
+        path = self._options_path(run_id)
+        try:
+            if path.is_symlink() or not path.is_file():
+                return None
+            if os.name == "posix" and stat.S_IMODE(path.stat().st_mode) != 0o600:
+                raise OSError("Background run options file permissions are not restricted.")
+            with path.open("r", encoding="utf-8") as stream:
+                value = json.load(stream)
+        except FileNotFoundError:
+            return None
+        if not isinstance(value, dict):
+            raise ValueError("Stored background run options are invalid.")
+        return value
+
     def submit(
         self, tool_name: str, query: str, idempotency_key: str | None = None,
         options: dict | None = None,
@@ -330,7 +368,7 @@ class BackgroundRuns:
                     raise IdempotencyConflict(
                         "Idempotency-Key was already used for a different run."
                     )
-                self._recover_run(existing[0], query=query)
+                self._recover_run(existing[0], query=query, options=options)
                 return existing[0]
 
         with self._lock:
@@ -359,6 +397,7 @@ class BackgroundRuns:
             if not created:
                 self._recover_run(run_id, query=query)
                 return run_id
+            self._write_run_options(run_id, options)
             self._launch(
                 run_id, tool_name, query, reservation=reservation,
                 owner_token=owner_token, attempt=attempt,
@@ -730,7 +769,7 @@ class BackgroundRuns:
                 return True
         return False
 
-    def _recover_run(self, run_id, *, query=None, fail_on_pending=False):
+    def _recover_run(self, run_id, *, query=None, options=None, fail_on_pending=False):
         self._process_spooled_outcomes(run_id)
         state = database.get_background_run_state(run_id)
         if state is None:
@@ -741,7 +780,10 @@ class BackgroundRuns:
         if state[0] == "queued":
             row = database.get_tool_run(run_id)
             if row is not None and query is not None:
-                self._launch(run_id, row[1], query)
+                self._launch(
+                    run_id, row[1], query,
+                    options=options if options is not None else self._load_run_options(run_id),
+                )
         elif (
             state[0] == "running" and state[3] is not None
             and state[3] <= _now_ms()
@@ -765,7 +807,9 @@ class BackgroundRuns:
                 run_id, current[2], current[1], _now_ms(), can_retry
             )
             if changed and can_retry:
-                if not self._launch(run_id, row[1], row[2]):
+                if not self._launch(
+                    run_id, row[1], row[2], options=self._load_run_options(run_id)
+                ):
                     self._schedule_retry()
 
     def _recover(self):
@@ -775,7 +819,9 @@ class BackgroundRuns:
             if state == "legacy":
                 database.recover_legacy_background_run(run_id, _now_ms())
             elif state == "queued":
-                if not self._launch(run_id, tool_name, query):
+                if not self._launch(
+                    run_id, tool_name, query, options=self._load_run_options(run_id)
+                ):
                     self._schedule_retry()
             else:
                 self._recover_expired_run(
