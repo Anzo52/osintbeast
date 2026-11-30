@@ -10,9 +10,9 @@ A successful run means the integration completed according to its execution cont
 
 ## Sensitive inputs
 
-The interactive CLI hides target input by default. The `--show-target-input` flag deliberately displays values. Direct CLI commands accept targets as command-line arguments, which may appear in shell history or process listings.
+The interactive CLI displays target input while typing. Direct CLI commands accept targets as command-line arguments, which may appear in shell history or process listings. Terminal scrollback, session recording, and screen sharing may also capture inputs and results.
 
-Sensitive synchronous runs use spawned child processes and pass input through process IPC rather than command-line arguments. The child discards standard output/error and disables Python logging in that child. This does not prevent tools from explicitly writing files or sending network traffic. Background runs use a separate worker and durable outcome spool.
+Some synchronous runs use spawned child processes and pass input through process IPC rather than command-line arguments. The child discards standard output/error and disables Python logging in that child. This is execution isolation, not input redaction. OSINT Beast stores and displays submitted inputs, results, and errors as supplied. This does not prevent tools from explicitly writing files or sending network traffic. Background runs use a separate worker and durable outcome spool.
 
 The browser interface stores a pending idempotency key, tool name, and salted input fingerprint in tab session storage. Session storage is not a secret vault. Avoid shared devices and clear sessions when appropriate.
 
@@ -28,7 +28,7 @@ The browser interface and standalone API bind to loopback addresses only. They a
 
 ## Database and output
 
-The database and run spool may contain sensitive inputs, results, and errors. They are not encrypted by the application. Successful results are intentionally preserved and may include the queried identifier even when input metadata is redacted. Backups, exports, logs, screenshots, and terminal recordings must be treated as sensitive copies.
+The database and run spool contain inputs, results, and errors as supplied. They are not encrypted or redacted by the application. Backups, exports, logs, screenshots, terminal scrollback, and recordings must be treated as sensitive copies.
 
 Restrict filesystem access, encrypt storage and backups where appropriate, retain only what is needed, and review output before sharing. See [Data retention and privacy](data-retention-and-privacy.md) and [Operations](OPERATIONS.md).
 
