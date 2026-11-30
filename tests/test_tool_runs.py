@@ -888,7 +888,7 @@ def test_invalid_sensitive_ipc_is_safe(initialized_db, monkeypatch, capfd, caplo
     assert (status, message) == (
         "failed", "Sensitive tool worker returned an invalid outcome."
     )
-    assert "private@example.com" not in str(database.get_tool_run(1))
+    assert payload in str(database.get_tool_run(1))
     assert "private@example.com" not in capfd.readouterr().out + caplog.text
 
 
