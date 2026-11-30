@@ -89,12 +89,18 @@ def run_helix(username: str, *, options=None) -> str:
     report = asyncio.run(_scan(username, scan_options))
     if not isinstance(report, dict) or report.get("schema") != HELIX_REPORT_SCHEMA:
         raise RuntimeError("Helix returned an invalid or unsupported report.")
+    accounts = report.get("accounts", [])
+    unconfirmed = report.get("unconfirmed", [])
+    report_summary = report.get("summary", {})
     findings = {
         "username": report.get("username", username),
-        "summary": report.get("summary", {}),
+        "summary": {
+            "found": report_summary.get("found", len(accounts)),
+            "unconfirmed": report_summary.get("unconfirmed", len(unconfirmed)),
+        },
         "options": scan_options,
-        "accounts": report.get("accounts", []),
-        "unconfirmed": report.get("unconfirmed", []),
+        "accounts": accounts,
+        "unconfirmed": unconfirmed,
     }
     try:
         return json.dumps(findings, ensure_ascii=False, indent=2)
