@@ -210,18 +210,19 @@ def _worker(
 
 
 def _worker_entrypoint(worker, connection, tool_name, *args, run_options=None):
+    worker_options = {"run_options": run_options} if tool_name == "helix" else {}
     if tool_name == "holehe":
         error_fd = os.dup(2)
         try:
             discard_isolated_process_output()
             if worker is _worker:
-                worker(connection, tool_name, *args, spool_error_fd=error_fd, run_options=run_options)
+                worker(connection, tool_name, *args, spool_error_fd=error_fd, **worker_options)
             else:
-                worker(connection, tool_name, *args, run_options=run_options)
+                worker(connection, tool_name, *args, **worker_options)
         finally:
             os.close(error_fd)
     else:
-        worker(connection, tool_name, *args, run_options=run_options)
+        worker(connection, tool_name, *args, **worker_options)
 
 
 def _stop_process(process):
