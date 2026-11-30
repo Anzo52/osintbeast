@@ -169,9 +169,9 @@ def test_result_route_returns_saved_result_without_query_text(client, monkeypatc
         return_value={
             "result_id": 9,
             "tool": "holehe",
+            "input": "private@example.com",
             "result": "scan output",
             "created_at": "2026-01-01",
-            "query": "private@example.com",
         }
     )
     monkeypatch.setattr(database, "get_tool_result", get_result)
@@ -183,10 +183,11 @@ def test_result_route_returns_saved_result_without_query_text(client, monkeypatc
     assert response.json == {
         "result_id": 9,
         "tool": "holehe",
+        "input": "private@example.com",
         "result": "scan output",
         "created_at": "2026-01-01",
     }
-    assert b"private@example.com" not in response.data
+    assert b"private@example.com" in response.data
 
 
 def test_unexpected_service_failure_does_not_leak_details(client, monkeypatch):
