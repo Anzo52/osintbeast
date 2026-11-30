@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 import holehe_integration
