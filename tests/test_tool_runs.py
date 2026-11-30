@@ -618,6 +618,19 @@ def test_export_selected_runs_creates_json_with_explicit_sensitive_opt_in(
     assert "Could not export runs:" in capsys.readouterr().out
 
 
+def test_export_reports_home_expansion_failure(initialized_db, monkeypatch, capsys):
+    run_id = database.start_tool_run("holehe", "private")
+    answers = iter([str(run_id), "~/selected.json", "no"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    monkeypatch.setattr(
+        main.Path, "expanduser", Mock(side_effect=RuntimeError("home unavailable"))
+    )
+
+    main.export_selected_runs()
+
+    assert "Could not export runs: home unavailable" in capsys.readouterr().out
+
+
 def test_export_expands_home_and_creates_parent(initialized_db, monkeypatch, tmp_path):
     run_id = database.start_tool_run("holehe", "private")
     monkeypatch.setenv("HOME", str(tmp_path))
