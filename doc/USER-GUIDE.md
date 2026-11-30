@@ -42,7 +42,7 @@ Registry presence does not mean a tool can be run from the OSINT Beast menu. Ins
 
 Email checks use Holehe's email validator. Username validators accept ASCII letters, digits, dots, underscores, and hyphens. Maigret and Sherlock allow up to 100 characters; Helix allows up to 50 and an optional leading `@`.
 
-Coverage and behavior are controlled by upstream projects. A completed scan does not prove every site responded or that a reported match is accurate. Consult upstream documentation for current coverage and terms. Use only authorized targets.
+Coverage and behavior are controlled by upstream projects. The integrations show positive findings by default and omit routine negative site checks. Helix shows confirmed accounts and unconfirmed matches separately. A completed scan does not prove every site responded or that a reported match is accurate. Consult upstream documentation for current coverage and terms. Use only authorized targets.
 
 ## Run history and saved results
 
