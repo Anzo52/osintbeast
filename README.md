@@ -472,9 +472,14 @@ export OSINTBEAST_VIEWER_TOKEN="$(python -c 'import secrets; print(secrets.token
 python -m web_ui
 ```
 
-Tokens must each contain 32–256 URL-safe characters and must differ. Operators
-may launch runs and read results; viewers may only read results. The browser
-prompts for a token and keeps it in session storage for the current tab.
+Tokens must each contain 32–256 URL-safe characters and must differ. The server
+validates only their format and separation; it cannot determine whether a token
+was generated randomly. Generating high-entropy values is the operator's
+responsibility. Use a cryptographically secure generator such as the Python
+`secrets` command above. Repeated characters, predictable patterns, and
+human-chosen strings are not secure tokens even if they pass format validation.
+Operators may launch runs and read results; viewers may only read results. The
+browser prompts for a token and keeps it in session storage for the current tab.
 Launch retries use an idempotency key so the same submitted request returns its
 original run instead of starting another. The server binds only to resolved
 IPv4 or IPv6 loopback addresses. Do not expose it through a tunnel or reverse
