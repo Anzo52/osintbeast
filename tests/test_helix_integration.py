@@ -57,9 +57,18 @@ def test_run_helix_calls_builtin_api_and_returns_json(monkeypatch):
 
     output = helix_integration.run_helix(" @user ")
 
-    assert seen == [("user", {"sources": "builtin"})]
-    expected_report = {**report, "username": "[redacted]"}
-    assert json.loads(output) == expected_report
+    assert seen == [(
+        "user",
+        {
+            "sources": "builtin", "nsfw": False, "concurrency": None,
+            "include_off": False, "recover": True, "as_browser": False,
+            "purpose": "",
+        },
+    )]
+    assert json.loads(output) == {
+        "username": "user", "summary": {}, "options": helix_integration.validate_options(),
+        "accounts": [], "unconfirmed": [],
+    }
 
 
 def test_run_helix_times_out_and_cancels_scan(monkeypatch):
@@ -110,3 +119,39 @@ def test_run_helix_missing_dependency_is_actionable(monkeypatch):
 
     with pytest.raises(RuntimeError, match=r"pip install.*\[helix\]"):
         helix_integration.run_helix("user")
+
+
+
+def test_validate_helix_options_accepts_source_selection_and_tuning():
+    options = helix_integration.validate_options({
+        "sources": ["wmn", "maigret"],
+        "nsfw": True,
+        "concurrency": 25,
+        "include_off": True,
+        "recover": False,
+        "as_browser": True,
+        "purpose": "authorized assessment",
+    })
+    assert options == {
+        "sources": ["wmn", "maigret"],
+        "nsfw": True,
+        "concurrency": 25,
+        "include_off": True,
+        "recover": False,
+        "as_browser": True,
+        "purpose": "authorized assessment",
+    }
+
+
+@pytest.mark.parametrize("options", [
+    {"sources": ["builtin", "wmn"]},
+    {"sources": ["unknown"]},
+    {"concurrency": 0},
+    {"concurrency": 1001},
+    {"nsfw": "yes"},
+    {"purpose": "x" * 501},
+    {"unknown": True},
+])
+def test_validate_helix_options_rejects_invalid_values(options):
+    with pytest.raises(ValueError):
+        helix_integration.validate_options(options)
