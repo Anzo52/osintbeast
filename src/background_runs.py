@@ -283,7 +283,7 @@ class BackgroundRuns:
 
 
     def _options_path(self, run_id):
-        return self._spool_dir / f"run-{run_id}.options.json"
+        return self._spool_dir / f"options-{run_id}.json"
 
     def _write_run_options(self, run_id, options):
         if options is None:
