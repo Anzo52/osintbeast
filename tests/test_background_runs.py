@@ -3,6 +3,7 @@ import logging
 import multiprocessing
 import os
 import sqlite3
+import stat
 import subprocess
 import sys
 import threading
