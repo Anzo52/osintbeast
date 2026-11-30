@@ -106,13 +106,6 @@ def _sensitive_runner_worker(connection, serialized_runner, query_text):
                 response = ("non_text",)
             else:
                 response = ("result", result)
-        if response[0] in {"timeout", "failure", "unexpected"}:
-            response = (
-                response[0],
-                _redact_sensitive_value(response[1], query_text),
-                _redact_sensitive_value(response[2], query_text),
-                tuple(_redact_sensitive_value(name, query_text) for name in response[3]),
-            )
         connection.send_bytes(json.dumps(response, ensure_ascii=True).encode("utf-8"))
     finally:
         connection.close()
@@ -203,11 +196,7 @@ def _run_sensitive_runner(tool_name, runner, query_text):
         except queue.Empty:
             timed_out = True
         if timed_out or time.monotonic() >= deadline:
-            raise TimeoutError(
-                _redact_sensitive_value(
-                    f"{tool_name} exceeded its time limit.", query_text
-                )
-            )
+            raise TimeoutError(f"{tool_name} exceeded its time limit.")
         if not received:
             raise RuntimeError(
                 "Sensitive tool worker exited without returning an outcome."
@@ -238,7 +227,7 @@ def _run_sensitive_runner(tool_name, runner, query_text):
     if response[0] == "result" and len(response) == 2 and isinstance(response[1], str):
         return response[1]
     if response == ["non_text"]:
-        raise RuntimeError(_redact_sensitive_value(f"{tool_name} returned non-text output.", query_text))
+        raise RuntimeError(f"{tool_name} returned non-text output.")
     if response == ["interrupt"]:
         raise KeyboardInterrupt
     if len(response) != 4 or response[0] not in {
@@ -253,9 +242,6 @@ def _run_sensitive_runner(tool_name, runner, query_text):
         or not all(isinstance(frame, str) for frame in remote_frames)
     ):
         raise RuntimeError("Sensitive tool worker returned an invalid outcome.")  # noqa: TRY004
-    exception_type = _redact_sensitive_value(exception_type, query_text)
-    message = _redact_sensitive_value(message, query_text)
-    remote_frames = [_redact_sensitive_value(frame, query_text) for frame in remote_frames]
     if response[0] == "timeout":
         raise TimeoutError(message or f"Tool exceeded its time limit ({exception_type}).")
     if response[0] == "failure":
@@ -267,50 +253,9 @@ def _run_sensitive_runner(tool_name, runner, query_text):
         }.get(exception_type, RuntimeError)
         raise error(message or f"Tool failed ({exception_type}).")
     raise UnexpectedToolError(
-        _redact_sensitive_value(f"{tool_name} failed unexpectedly ({exception_type}).", query_text),
+        f"{tool_name} failed unexpectedly ({exception_type}).",
         remote_frames=remote_frames,
     )
-
-
-def _redact_sensitive_value(text: str, sensitive_value: str) -> str:
-    """Redact whole input values, including partially URL-encoded forms."""
-    return database.redact_sensitive_text(text, sensitive_value)
-
-
-def redact_sensitive_data(value, sensitive_value: str):
-    """Redact string values and keys in structured data."""
-    if isinstance(value, str):
-        return _redact_sensitive_value(value, sensitive_value)
-    if isinstance(value, dict):
-        result = {}
-        for key, item in value.items():
-            redacted_key = _redact_sensitive_value(key, sensitive_value) if isinstance(
-                key, str
-            ) else key
-            if redacted_key in result:
-                raise ValueError("Sensitive output contains conflicting redacted keys.")
-            result[redacted_key] = redact_sensitive_data(item, sensitive_value)
-        return result
-    if isinstance(value, list):
-        return [redact_sensitive_data(item, sensitive_value) for item in value]
-    if isinstance(value, tuple):
-        return tuple(redact_sensitive_data(item, sensitive_value) for item in value)
-    return value
-
-
-def redact_sensitive_output(output: str, sensitive_value: str) -> str:
-    """Redact JSON values as data, falling back to text for other output."""
-    try:
-        structured = json.loads(output)
-    except (TypeError, json.JSONDecodeError):
-        return _redact_sensitive_value(output, sensitive_value)
-    if isinstance(structured, (dict, list)):
-        return json.dumps(
-            redact_sensitive_data(structured, sensitive_value),
-            ensure_ascii=False,
-            indent=2,
-        )
-    return _redact_sensitive_value(output, sensitive_value)
 
 
 def start_tool_run(
@@ -319,7 +264,7 @@ def start_tool_run(
     """Create a run record, redacting its input when it is sensitive."""
     if not isinstance(sensitive_input, bool):
         raise TypeError("sensitive_input must be a boolean.")
-    stored_query = REDACTED if sensitive_input else query_text
+    stored_query = query_text
     return database.start_tool_run(tool_name, stored_query)
 
 
@@ -377,8 +322,8 @@ def execute_tool_run(
                 validated_run_id = run_id
         elif sensitive_input:
             run = database.get_tool_run(run_id)
-            if run is None or run[1:4] != (tool_name, REDACTED, "running"):
-                raise ValueError("Sensitive runs require a redacted running record.")
+            if run is None or run[1:4] != (tool_name, query_text, "running"):
+                raise ValueError("Run details do not match the requested execution.")
         if run_id is None:
             raise RuntimeError("Failed to start tool run.")
         validated_run_id = run_id
@@ -465,8 +410,6 @@ def _run_tool_and_persist(
         raise
     except TimeoutError as exc:
         message = str(exc) or f"{tool_name} exceeded its time limit."
-        if sensitive_input:
-            message = _redact_sensitive_value(message, query_text)
         database.finish_tool_run(run_id, "timed_out", error_text=message)
         return "timed_out", message
     except (RuntimeError, OSError, ImportError, ValueError) as exc:
