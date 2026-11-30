@@ -42,6 +42,7 @@ HELIX_OPTION_SCHEMA = [
      ]},
     {"name": "nsfw", "label": "Include NSFW sources", "type": "checkbox", "default": False},
     {"name": "concurrency", "label": "Concurrency (blank uses Helix default)", "type": "number", "default": "", "min": 1, "max": 1000},
+    {"name": "controls", "label": "Verification controls (blank uses Helix default)", "type": "number", "default": "", "min": 3, "max": 20},
     {"name": "include_off", "label": "Include disabled sites", "type": "checkbox", "default": False},
     {"name": "recover", "label": "Retry inconclusive checks", "type": "checkbox", "default": True},
     {"name": "as_browser", "label": "Use browser-like requests where supported", "type": "checkbox", "default": False},
