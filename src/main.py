@@ -280,7 +280,7 @@ def export_selected_runs():
         print("Export cancelled.")
         return    try:
         content = export_tool_runs_json(
-            run_ids, include_sensitive=True
+            run_ids
         )
         _write_export_file(output_path, content)
     except (OSError, RuntimeError, ValueError, *database.DATABASE_ERRORS) as exc:
