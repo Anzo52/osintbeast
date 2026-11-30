@@ -86,6 +86,7 @@ def run_helix(username: str, *, options=None) -> str:
     findings = {
         "username": report.get("username", username),
         "summary": report.get("summary", {}),
+        "options": scan_options,
         "accounts": report.get("accounts", []),
         "unconfirmed": report.get("unconfirmed", []),
     }
