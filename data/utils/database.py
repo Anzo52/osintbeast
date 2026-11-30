@@ -259,9 +259,8 @@ def get_tool_result(result_id: int) -> dict[str, Any] | None:
     return {
         "result_id": row[0],
         "tool": row[1],
-        "result": (
-            row[3]
-        ),
+        "input": row[2],
+        "result": row[3],
         "created_at": row[4],
     }
 
