@@ -124,6 +124,7 @@ def test_run_sherlock_uses_bundled_non_nsfw_sites(monkeypatch, tmp_path):
         )
     )
 
+    assert len(output) == 1
     assert output[0]["site"] == "Example"
     assert output[0]["url"] == "https://example.test/user"
     assert output[0]["status"] == "Claimed"
