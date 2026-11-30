@@ -136,6 +136,7 @@ def test_validate_helix_options_accepts_source_selection_and_tuning():
         "sources": ["wmn", "maigret"],
         "nsfw": True,
         "concurrency": 25,
+        "controls": None,
         "include_off": True,
         "recover": False,
         "as_browser": True,
