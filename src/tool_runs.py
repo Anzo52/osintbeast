@@ -259,7 +259,7 @@ def _run_sensitive_runner(tool_name, runner, query_text):
 
 
 def start_tool_run(
-    tool_name: str, query_text: str, *, sensitive_input: bool
+    tool_name: str, query_text: str, *, sensitive_input: bool = False
 ):
     """Create a run record, redacting its input when it is sensitive."""
     if not isinstance(sensitive_input, bool):
@@ -273,7 +273,7 @@ def start_idempotent_tool_run(
     query_text: str,
     idempotency_key: str,
     *,
-    sensitive_input: bool,
+    sensitive_input: bool = False,
 ) -> tuple[int, bool]:
     """Create or return the run associated with one launch request."""
     if not isinstance(sensitive_input, bool):
@@ -307,7 +307,7 @@ def execute_tool_run(
     runner: Callable[[str], str],
     run_id: int | None = None,
     *,
-    sensitive_input: bool,
+    sensitive_input: bool = False,
 ) -> tuple[str, str]:
     """Persist the run outcome; propagate persistence errors to the caller."""
     validated_run_id = None
@@ -338,7 +338,7 @@ def execute_tool_run(
 
 def execute_tool_run_with_id(
     tool_name: str, query_text: str, runner: Callable[[str], str],
-    *, sensitive_input: bool,
+    *, sensitive_input: bool = False,
 ) -> tuple[int, str, str]:
     """Execute a run and return its persisted identifier and outcome."""
     run_id = None
