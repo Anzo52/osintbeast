@@ -35,6 +35,7 @@ IDEMPOTENCY_KEY_PATTERN = re.compile(r"[A-Za-z0-9_-]{16,128}\Z")
 
 
 def _configured_tokens():
+    """Validate token shape and separation; entropy is an operator responsibility."""
     operator = os.getenv("OSINTBEAST_OPERATOR_TOKEN")
     viewer = os.getenv("OSINTBEAST_VIEWER_TOKEN")
     tokens = {"operator": operator, "viewer": viewer}
@@ -44,7 +45,10 @@ def _configured_tokens():
     ):
         raise RuntimeError(
             "Set OSINTBEAST_OPERATOR_TOKEN and OSINTBEAST_VIEWER_TOKEN to "
-            "separate 32-256 character URL-safe tokens."
+            "separate 32-256 character URL-safe tokens generated with a "
+            "cryptographically secure random generator. Entropy is not "
+            "verified by the application."
+
         )
     if hmac.compare_digest(operator.encode("ascii"), viewer.encode("ascii")):
         raise RuntimeError("Operator and viewer tokens must be different.")
