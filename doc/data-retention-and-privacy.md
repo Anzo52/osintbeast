@@ -1,14 +1,14 @@
 # Local data retention and privacy
 
-OSINT Beast stores data in SQLite by default and can use MySQL when configured. It does not encrypt or automatically expire database contents. CLI tool-run helpers mark their check inputs as sensitive and redact them before persistence. The standalone API and browser background service currently mark Holehe email input as sensitive; other username input is not automatically redacted by those interfaces. Successful result output is deliberately preserved, including the queried identifier, because it can be essential to interpreting an OSINT finding. Direct database writes may store values as supplied. Treat the database and every copy as sensitive.
+OSINT Beast stores data in SQLite by default and can use MySQL when configured. It does not encrypt, redact, or automatically expire database contents. Submitted inputs, results, and errors are stored and displayed as supplied. Treat the database and every copy as sensitive.
 
 ## What is stored
 
 Tool runs record the tool name, input metadata, status, UTC timestamps, and result or error information. A process interruption or database-write failure can leave a run requiring reconciliation. Successful results are also stored in `ToolResults`; failed and timed-out checks store errors in run history, not in `ToolResults`. Other structured records saved through the database are retained there as well.
 
-Values remaining after configured redaction are stored as plain text. Direct database writes can bypass application redaction. Saved run-history views redact query metadata and matching error text at read time, including for legacy records; they do not redact successful result output. Saved-results views preserve successful output, which may contain the queried identifier or other sensitive information. Read-time redaction does not alter stored values.
+Run-history and saved-results views display original input metadata, result text, and error text. Existing rows containing the literal value `[redacted]` remain that way because the original value cannot be reconstructed.
 
-The saved-results view displays a bounded number of rows and truncates displayed result text at 16,384 characters by default; this does not change the stored output. Run-history JSON exports redact `input`, `result`, and `error` fields by default and require explicit consent to include stored values. On POSIX, export files are created with owner-only permissions. Sensitive exports are disabled on Windows because file permissions inherit from the destination directory. Exports do not overwrite existing files.
+The saved-results view displays a bounded number of rows and truncates displayed result text at 16,384 characters by default; this does not change the stored output. JSON exports include original `input`, `result`, and `error` values. On POSIX, export files are created with owner-only permissions. Exports do not overwrite existing files.
 
 ## Database location and retention
 
@@ -49,8 +49,8 @@ OSINT Beast does not provide automatic backups. Treat backups as equally sensiti
 
 - View results only in a private terminal on a trusted device. Terminal recording, screen sharing, shell/session logging, and screenshots may capture displayed input and results.
 - Avoid running checks with sensitive inputs on shared accounts, shared machines, or environments that retain terminal output.
-- Default JSON exports redact input, result, and error text. Opting in includes stored values, which may contain sensitive information even when the input was redacted. Successful result output is preserved and may contain the target identifier.
-- On POSIX, exports use owner-only permissions. On Windows, sensitive exports are disabled because owner-only file permissions cannot be guaranteed by the export routine.
+- JSON exports include original input, result, and error text. Review the contents before sharing.
+- On POSIX, exports use owner-only permissions.
 - If export cleanup fails, the CLI warns about a remaining temporary file; protect or remove it.
 - If extracting data with another database client, export only the fields needed and apply the same access controls as the database.
 - Before sharing output in an issue, report, screenshot, or message, remove personal data, credentials, identifiers, and other information recipients do not need.
