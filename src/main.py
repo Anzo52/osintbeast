@@ -117,7 +117,7 @@ def _run_check(tool_name, query_text, validator, runner):
         return 2
     try:
         status, value = execute_tool_run(
-            tool_name, query_text, runner, sensitive_input=True
+            tool_name, query_text, runner
         )
     except (OSError, *database.DATABASE_ERRORS) as exc:
         print(f"Could not record {tool_name} run: {exc}. Initialize the database and check its permissions.")
@@ -190,7 +190,7 @@ def show_run_history(tool_name=None, status=None, offset=0, cursor=None):
     try:
         runs = list_tool_runs(
             limit=21, offset=offset, tool_name=tool_name, status=status,
-            cursor=cursor, redact_sensitive=True,
+            cursor=cursor,
         )
     except (OSError, *database.DATABASE_ERRORS) as exc:
         print(f"Run history query failed: {exc}")
@@ -211,7 +211,7 @@ def show_run_history(tool_name=None, status=None, offset=0, cursor=None):
 
 def inspect_tool_run(run_id):
     try:
-        run = get_tool_run(run_id, redact_sensitive=True)
+        run = get_tool_run(run_id)
     except ValueError as exc:
         print(f"Could not inspect run: {exc}")
         return
@@ -278,19 +278,9 @@ def export_selected_runs():
     output_path = input("New JSON file path: ").strip()
     if not output_path:
         print("Export cancelled.")
-        return
-    include_sensitive = input(
-        "Include sensitive input, result, and error text? [y/N]: "
-    ).strip().casefold() in {"y", "yes"}
-    if include_sensitive and os.name == "nt":
-        print(
-            "Sensitive exports are disabled on Windows because file permissions "
-            "are inherited from the destination directory."
-        )
-        return
-    try:
+        return    try:
         content = export_tool_runs_json(
-            run_ids, include_sensitive=include_sensitive
+            run_ids, include_sensitive=True
         )
         _write_export_file(output_path, content)
     except (OSError, RuntimeError, ValueError, *database.DATABASE_ERRORS) as exc:
