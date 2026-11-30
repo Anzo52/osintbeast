@@ -26,7 +26,7 @@ from maigret_integration import run_maigret
 from maigret_integration import validate_username as validate_maigret
 from sherlock_integration import run_sherlock
 from sherlock_integration import validate_username as validate_sherlock
-from tool_runs import discard_isolated_process_output, redact_sensitive_output
+from tool_runs import discard_isolated_process_output
 
 _LOG = logging.getLogger(__name__)
 _SHUTDOWN_TIMEOUT_SECONDS = 5
@@ -141,7 +141,7 @@ def _write_spooled_outcome(spool_dir, run_id, attempt, owner_token, status, valu
 
 def _worker(
     connection, tool_name, query, max_output_bytes, deadline=None,
-    timed_out=None, spool_context=None, spool_error_fd=None,
+    timed_out=None, spool_context=None, spool_error_fd=None, run_options=None,
 ):
     status, message = b"F", "Background worker failed."
     try:
@@ -160,6 +160,8 @@ def _worker(
             ).start()
         if tool_name == "holehe":
             output = _TOOLS[tool_name][1](query)["output"]
+        elif tool_name == "helix":
+            output = _TOOLS[tool_name][1](query, options=run_options)
         else:
             output = _TOOLS[tool_name][1](query)
         if not isinstance(output, str):
@@ -175,8 +177,6 @@ def _worker(
             message = str(exc) or f"Worker failed ({type(exc).__name__})."
         else:
             message = f"{tool_name} failed unexpectedly ({type(exc).__name__})."
-        if tool_name == "holehe":
-            message = redact_sensitive_output(message, query)
         message = message.encode("utf-8")[:max_output_bytes].decode(
             "utf-8", errors="ignore"
         )
@@ -209,19 +209,19 @@ def _worker(
         connection.close()
 
 
-def _worker_entrypoint(worker, connection, tool_name, *args):
+def _worker_entrypoint(worker, connection, tool_name, *args, run_options=None):
     if tool_name == "holehe":
         error_fd = os.dup(2)
         try:
             discard_isolated_process_output()
             if worker is _worker:
-                worker(connection, tool_name, *args, spool_error_fd=error_fd)
+                worker(connection, tool_name, *args, spool_error_fd=error_fd, run_options=run_options)
             else:
-                worker(connection, tool_name, *args)
+                worker(connection, tool_name, *args, run_options=run_options)
         finally:
             os.close(error_fd)
     else:
-        worker(connection, tool_name, *args)
+        worker(connection, tool_name, *args, run_options=run_options)
 
 
 def _stop_process(process):
@@ -281,15 +281,17 @@ class BackgroundRuns:
         self._schedule_retry()
 
     def submit(
-        self, tool_name: str, query: str, idempotency_key: str | None = None
+        self, tool_name: str, query: str, idempotency_key: str | None = None,
+        options: dict | None = None,
     ) -> int:
         if idempotency_key is None:
-            return self._submit(tool_name, query, idempotency_key)
+            return self._submit(tool_name, query, idempotency_key, options)
         with self._idempotency_lock:
-            return self._submit(tool_name, query, idempotency_key)
+            return self._submit(tool_name, query, idempotency_key, options)
 
     def _submit(
-        self, tool_name: str, query: str, idempotency_key: str | None = None
+        self, tool_name: str, query: str, idempotency_key: str | None = None,
+        options: dict | None = None,
     ) -> int:
         if not isinstance(tool_name, str) or tool_name not in _TOOLS:
             raise ValueError("Unsupported tool.")
@@ -304,6 +306,11 @@ class BackgroundRuns:
                 "Idempotency-Key must contain 1 to 128 visible ASCII characters."
             )
         query = _TOOLS[tool_name][0](query)
+        if tool_name == "helix":
+            from helix_integration import validate_options
+            options = validate_options(options)
+        elif options not in (None, {}):
+            raise ValueError(f"{tool_name} does not accept run options.")
         key_hash = fingerprint = None
         if idempotency_key is not None:
             key_bytes = idempotency_key.encode("ascii")
@@ -311,7 +318,7 @@ class BackgroundRuns:
             request_hash = hmac.new(
                 key_bytes,
                 json.dumps(
-                    [tool_name, query], ensure_ascii=False, separators=(",", ":")
+                    [tool_name, query, options or {}], ensure_ascii=False, separators=(",", ":")
                 ).encode("utf-8"),
                 hashlib.sha256,
             ).hexdigest()
@@ -340,7 +347,7 @@ class BackgroundRuns:
             try:
                 run_id, created, attempt = database.create_background_run(
                     tool_name,
-                    "[redacted]" if tool_name == "holehe" else query,
+                    query,
                     key_hash,
                     fingerprint,
                     owner_token,
@@ -354,7 +361,7 @@ class BackgroundRuns:
             self._launch(
                 run_id, tool_name, query, reservation=reservation,
                 owner_token=owner_token, attempt=attempt,
-                lease_expires_at=lease_expires_at,
+                lease_expires_at=lease_expires_at, options=options,
             )
             return run_id
         finally:
@@ -371,7 +378,7 @@ class BackgroundRuns:
 
     def _launch(
         self, run_id, tool_name, query, *, reservation=None, owner_token=None,
-        attempt=None, lease_expires_at=None,
+        attempt=None, lease_expires_at=None, options=None,
     ):
         with self._lock:
             if self._closed or run_id in self._jobs or run_id in self._launching:
@@ -399,7 +406,7 @@ class BackgroundRuns:
                 thread = threading.Thread(
                     target=self._supervise,
                     args=(run_id, tool_name, query, cancel, completed, owner_token,
-                          attempt, lease_expires_at, outcome_detected),
+                          attempt, lease_expires_at, outcome_detected, options),
                     name=f"tool-run-{run_id}",
                     daemon=True,
                 )
@@ -752,7 +759,7 @@ class BackgroundRuns:
             row = database.get_tool_run(run_id)
             if row is None:
                 return
-            can_retry = row[1] != "holehe" and row[2] != "[redacted]"
+            can_retry = True
             changed = database.recover_expired_background_run(
                 run_id, current[2], current[1], _now_ms(), can_retry
             )
@@ -767,9 +774,6 @@ class BackgroundRuns:
             if state == "legacy":
                 database.recover_legacy_background_run(run_id, _now_ms())
             elif state == "queued":
-                if query == "[redacted]":
-                    database.abandon_queued_background_run(run_id, _now_ms())
-                    continue
                 if not self._launch(run_id, tool_name, query):
                     self._schedule_retry()
             else:
@@ -780,7 +784,7 @@ class BackgroundRuns:
     def status(self, run_id: int):
         try:
             self._recover_run(run_id, fail_on_pending=True)
-            row = database.get_tool_run(run_id, redact_sensitive=True)
+            row = database.get_tool_run(run_id)
         except Exception as exc:
             raise RuntimeError("Could not persist background run outcome.") from exc
         if row is None:
@@ -842,7 +846,7 @@ class BackgroundRuns:
     def _supervise(
         self, run_id, tool_name, query, cancel, completed,
         owner_token=None, attempt=None, lease_expires_at=None,
-        outcome_detected=None,
+        outcome_detected=None, run_options=None,
     ):
         process = None
         receiver = sender = None
@@ -882,6 +886,7 @@ class BackgroundRuns:
                         deadline, timed_out,
                         (str(self._spool_dir), run_id, attempt, owner_token),
                     ),
+                    kwargs={"run_options": run_options},
                 )
                 with self._lock:
                     state = database.get_background_run_state(run_id)
