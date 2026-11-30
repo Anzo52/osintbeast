@@ -1,4 +1,3 @@
-import sqlite3
 from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
