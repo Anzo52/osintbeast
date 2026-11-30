@@ -6,9 +6,10 @@ from unittest.mock import Mock
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.exc import IntegrityError
 
 from data.utils import database
-from data.utils.storage import MySQLStorage, StorageError
+from data.utils.storage import IdempotencyConflictError, MySQLStorage, StorageError
 
 
 class FakeResult:
@@ -41,11 +42,18 @@ class FakeConnection:
         self.result_text = None
         self.error_text = None
         self.result_insertions = 0
+        self.idempotent_row = None
+        self.idempotent_insert_error = None
 
     def exec_driver_sql(self, statement, parameters=()):
         self.statements.append((statement, parameters))
         if self.fail_on and self.fail_on in statement:
             raise FakeSQLAlchemyError("database unavailable")
+        if "SELECT requestHash, runID FROM ToolRunRequests" in statement:
+            rows = [self.idempotent_row] if self.idempotent_row is not None else []
+            return FakeResult(rows)
+        if statement.startswith("INSERT INTO ToolRunRequests") and self.idempotent_insert_error:
+            raise self.idempotent_insert_error
         if "UPDATE ToolRunExecutions" in statement and "SET state = %s" in statement:
             status, _, owner_token, attempt = parameters
             if (
@@ -180,6 +188,50 @@ def test_mysql_core_operations_use_bound_values_and_preserve_transactional_flow(
     )
     assert any("INSERT INTO ToolResults" in sql for sql, _ in statements)
 
+
+
+def test_mysql_idempotent_run_avoids_missing_key_gap_locks(mysql_storage):
+    storage, engine = mysql_storage
+
+    assert storage.start_idempotent_tool_run(
+        "holehe", "person@example.com", "request-key", "request-hash"
+    ) == (41, True)
+
+    select_statement = next(
+        statement
+        for statement, _ in engine.connection.statements
+        if "SELECT requestHash, runID FROM ToolRunRequests" in statement
+    )
+    assert "FOR UPDATE" not in select_statement
+    assert any(
+        statement.startswith("INSERT INTO ToolRunRequests")
+        for statement, _ in engine.connection.statements
+    )
+
+
+def test_mysql_idempotent_run_resolves_concurrent_duplicate_key(mysql_storage):
+    storage, engine = mysql_storage
+    engine.connection.idempotent_insert_error = IntegrityError(
+        "duplicate idempotency key", {}, Exception("duplicate key")
+    )
+    engine.connection.idempotent_row = ("request-hash", 73)
+
+    assert storage.start_idempotent_tool_run(
+        "holehe", "person@example.com", "request-key", "request-hash"
+    ) == (73, False)
+
+
+def test_mysql_idempotent_duplicate_key_still_rejects_different_request(mysql_storage):
+    storage, engine = mysql_storage
+    engine.connection.idempotent_insert_error = IntegrityError(
+        "duplicate idempotency key", {}, Exception("duplicate key")
+    )
+    engine.connection.idempotent_row = ("other-hash", 73)
+
+    with pytest.raises(IdempotencyConflictError):
+        storage.start_idempotent_tool_run(
+            "holehe", "person@example.com", "request-key", "request-hash"
+        )
 
 def test_mysql_background_lease_updates_are_owner_and_expiry_fenced(mysql_storage):
     storage, engine = mysql_storage
