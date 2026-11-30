@@ -83,4 +83,4 @@ Keep the verified pre-upgrade backup until the upgraded application can read and
 
 ## Privacy and deletion
 
-Database records, spool files, backups, exports, and logs may contain sensitive data. Read [Data retention and privacy](data-retention-and-privacy.md) for retention behavior, cleanup order, redaction limits, and deletion caveats. Read [Security](SECURITY.md) before exposing or automating any interface.
+Database records, spool files, backups, exports, and logs may contain sensitive data. Read [Data retention and privacy](data-retention-and-privacy.md) for retention behavior, cleanup order, and deletion caveats. Read [Security](SECURITY.md) before exposing or automating any interface.
