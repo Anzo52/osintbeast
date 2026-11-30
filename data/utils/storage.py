@@ -1471,9 +1471,14 @@ class MySQLStorage:
     ) -> tuple[int, bool]:
         try:
             with self._get_engine().begin() as connection:
+                # Do not lock a missing-key gap here. Under InnoDB REPEATABLE
+                # READ, concurrent SELECT ... FOR UPDATE gap locks can deadlock
+                # when both transactions later insert the same idempotency key.
+                # The unique key on ToolRunRequests arbitrates the race; the
+                # losing transaction resolves it after its duplicate-key error.
                 row = connection.exec_driver_sql(
                     """SELECT requestHash, runID FROM ToolRunRequests
-                       WHERE idempotencyKey = %s FOR UPDATE""",
+                       WHERE idempotencyKey = %s""",
                     (idempotency_key,),
                 ).fetchone()
                 existing = _matching_idempotent_run(row, request_hash)
