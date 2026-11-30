@@ -1592,7 +1592,6 @@ def test_history_filter_reports_database_errors(monkeypatch, capsys):
     ) == 2
 
 
-
 def test_idempotent_request_hash_uses_hmac_sha256(monkeypatch):
     secret = "s" * 32
     monkeypatch.setenv("OSINTBEAST_IDEMPOTENCY_SECRET", secret)
@@ -1620,7 +1619,9 @@ def test_idempotent_request_hash_changes_with_secret_and_request(monkeypatch):
     )
 
     monkeypatch.setenv("OSINTBEAST_IDEMPOTENCY_SECRET", "b" * 32)
-    assert tool_runs.idempotent_request_hash("holehe", "person@example.com") != first
+    assert (
+        tool_runs.idempotent_request_hash("holehe", "person@example.com") != first
+    )
     assert tool_runs.idempotent_request_hash("holehe", "other@example.com") != (
         tool_runs.idempotent_request_hash("holehe", "person@example.com")
     )
