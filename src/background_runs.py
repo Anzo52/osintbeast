@@ -815,7 +815,7 @@ class BackgroundRuns:
             row = database.get_tool_run(run_id)
             if row is None:
                 return
-            can_retry = True
+            can_retry = row[1] != "holehe"
             changed = database.recover_expired_background_run(
                 run_id, current[2], current[1], _now_ms(), can_retry
             )
