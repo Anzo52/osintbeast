@@ -1,8 +1,9 @@
 # Development notes
 
-The development roadmap and current design constraints are maintained in the
-[roadmap](wiki/Roadmap.md). This file remains the location for
-additional design notes that do not belong in the user-facing overview.
+The user-facing documentation index and current roadmap are maintained in
+[doc/README.md](README.md) and [doc/ROADMAP.md](ROADMAP.md). This file remains
+the location for additional design notes that do not belong in the user-facing
+guides.
 
 ## Backend API persistence boundary
 

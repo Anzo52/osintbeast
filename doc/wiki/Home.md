@@ -1,24 +1,31 @@
-# OSINT Beast documentation
+# OSINT Beast Wiki
 
-OSINT Beast is a Python command-line framework for authorized open-source
-intelligence workflows. It provides a registry of tools and stores structured
-records and results in a local database.
+This wiki is the navigation and conceptual overview layer. Detailed setup and operational instructions live in the authoritative guides under `doc/`.
 
-## Guides
+## Start here
 
-- [Requirements](../../README.md#requirements) and [getting started](../../README.md#getting-started)
-- [Running checks and reviewing results](Running-Checks.md)
-- [Database configuration](../../README.md#database-configuration-and-initialization)
-- [Local APIs](../../README.md#local-api)
-- [Browser interface](../../README.md#browser-interface)
-- [Operations, backups, and upgrades](../OPERATIONS.md)
+- [Install and configure OSINT Beast](../INSTALLATION.md)
+- [Use the CLI and run supported checks](../USER-GUIDE.md)
+- [Browser interface and HTTP APIs](../WEB-INTERFACE.md)
+- [SQLite and MySQL configuration](../DATABASE.md)
+- [Security and responsible use](../SECURITY.md)
 - [Data retention and privacy](../data-retention-and-privacy.md)
+- [Backup, restore, and upgrades](../OPERATIONS.md)
+- [Contribute and run tests](../DEVELOPMENT.md)
+- [Development roadmap](../ROADMAP.md)
 
-## Development
+## Core concepts
 
-- [Development and tests](../../README.md#development-and-tests)
-- [Development roadmap](Roadmap.md)
-- [Development notes](../NOTES.md)
+OSINT Beast is an orchestration layer around third-party OSINT tools. It validates inputs, invokes supported integrations, and stores run metadata and results. It does not independently verify the truth of third-party findings.
 
-Use the tools only for authorized targets. Checks send input to third-party
-sites, and stored results may contain sensitive information.
+The tool registry includes runnable integrations and tools that can only be discovered or downloaded. See [Tool registry and integrations](../USER-GUIDE.md#tool-registry-and-integrations).
+
+## Important boundaries
+
+- Use only targets you are authorized to assess.
+- Checks may disclose supplied identifiers to third-party services.
+- The local database and outputs may contain sensitive information.
+- The browser UI and HTTP APIs are loopback-only experimental interfaces, not public services.
+- Background execution is single-host and at-least-once under recovery, not distributed or exactly-once.
+
+See [Security](../SECURITY.md) and [Data retention and privacy](../data-retention-and-privacy.md) before using the tools.
