@@ -155,3 +155,30 @@ def test_validate_helix_options_accepts_source_selection_and_tuning():
 def test_validate_helix_options_rejects_invalid_values(options):
     with pytest.raises(ValueError):
         helix_integration.validate_options(options)
+
+
+def test_run_helix_forwards_options_and_returns_confirmed_and_unconfirmed_only(monkeypatch):
+    seen = []
+    confirmed = {"platform": "GitHub", "url": "https://github.com/alice", "found": True}
+    unconfirmed = {"platform": "Example", "url": "https://example.test/alice", "unconfirmed": True}
+    async def fake_scan(username, **kwargs):
+        seen.append((username, kwargs))
+        return {
+            "schema": helix_integration.HELIX_REPORT_SCHEMA,
+            "username": username,
+            "summary": {"found": 1, "unconfirmed": 1},
+            "accounts": [confirmed],
+            "unconfirmed": [unconfirmed],
+            "results": [confirmed, unconfirmed, {"platform": "Negative", "found": False}],
+        }
+
+    _install_fake_helix(monkeypatch, fake_scan)
+    options = {"sources": ["maigret"], "concurrency": 12, "purpose": "authorized test"}
+    report = json.loads(helix_integration.run_helix("alice", options=options))
+
+    assert seen[0][0] == "alice"
+    assert seen[0][1]["sources"] == ["maigret"]
+    assert seen[0][1]["concurrency"] == 12
+    assert report["accounts"] == [confirmed]
+    assert report["unconfirmed"] == [unconfirmed]
+    assert "results" not in report
