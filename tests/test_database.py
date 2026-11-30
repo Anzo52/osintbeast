@@ -264,7 +264,7 @@ def test_holehe_result_uses_initialized_database(tmp_path, monkeypatch):
     ) == [(
         "holehe",
         "[redacted]",
-        "output for [redacted] and person@example.com.invalid",
+        "output for [redacted] and [redacted].invalid",
     )]
 
 
@@ -282,7 +282,7 @@ def test_holehe_result_redacts_partially_encoded_input(tmp_path, monkeypatch):
         "SELECT queryText, resultText FROM ToolResults"
     ) == [(
         "[redacted]",
-        "Found [redacted] and person+tag@example.com.au",
+        "Found [redacted] and [redacted].au",
     )]
 
 
