@@ -231,7 +231,21 @@ INDEX_HTML = """<!doctype html>
             control.placeholder = "Use Helix default";
           }
         }
-        control.addEventListener("change", clearPendingKey);
+        if (control.multiple && field.name === "sources") {
+          control.addEventListener("change", () => {
+            const selected = Array.from(control.selectedOptions, item => item.value);
+            if (selected.includes("all")) {
+              for (const option of control.options) option.selected = option.value === "all";
+            } else if (selected.includes("builtin") && selected.length > 1) {
+              for (const option of control.options) if (option.value === "builtin") option.selected = false;
+            } else if (!selected.length) {
+              for (const option of control.options) if (option.value === "builtin") option.selected = true;
+            }
+            clearPendingKey();
+          });
+        } else {
+          control.addEventListener("change", clearPendingKey);
+        }
         control.addEventListener("input", clearPendingKey);
         label.append(control);
         container.append(label);
