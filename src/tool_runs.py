@@ -287,7 +287,7 @@ def start_idempotent_tool_run(
 
 
 def idempotent_request_hash(tool_name: str, query_text: str) -> str:
-    """Return a keyed fingerprint without storing sensitive request inputs."""
+    """Return a keyed fingerprint for an idempotent tool request."""
     secret = os.environ.get("OSINTBEAST_IDEMPOTENCY_SECRET", "")
     secret_bytes = secret.encode("utf-8")
     if len(secret_bytes) < 32:
