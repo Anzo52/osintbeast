@@ -56,6 +56,24 @@ Optional integrations require their corresponding extras in the same Python
 environment (for example, `python -m pip install ".[maigret]"` from a
 checkout). Reinstall the extras you use when rebuilding an environment.
 
+## Idempotency fingerprint secret
+
+The `tool_runs.start_idempotent_tool_run` helper fingerprints requests with
+HMAC-SHA256. Configure `OSINTBEAST_IDEMPOTENCY_SECRET` as a private,
+random secret of at least 32 bytes before using this helper. Generate one with:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Store the value in a secret manager or another protected environment
+configuration. Do not commit it or store it in the application database. Keep
+the same secret across process restarts and across processes that share the
+same database. Changing or losing the secret changes request fingerprints, so
+previously stored idempotency keys will no longer match their original
+requests. Plan any rotation alongside removal or migration of the affected
+idempotency records.
+
 ## Back up and restore
 
 The SQLite database is the authoritative store for records, tool results, run
