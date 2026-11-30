@@ -119,7 +119,7 @@ def test_run_sherlock_uses_bundled_non_nsfw_sites(monkeypatch, tmp_path):
     )
 
     assert output[0]["site"] == "Example"
-    assert output[0]["url"] == "https://example.test/[redacted]"
+    assert output[0]["url"] == "https://example.test/user"
     assert output[0]["status"] == "Claimed"
     assert seen["username"] == "user"
     assert seen["data_file_path"].endswith("resources/data.json")
