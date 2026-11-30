@@ -143,8 +143,11 @@ def redact_sensitive_text(text: str | None, sensitive_value: str) -> str | None:
         while left >= 0 and decoded[left] == ".":
             left -= 1
         right = end
-        while right < len(decoded) and decoded[right] == ".":
-            right += 1
+        # An email address remains sensitive when output appends a dot-label,
+        # such as ".invalid" or a regional suffix.
+        if "@" not in sensitive_value:
+            while right < len(decoded) and decoded[right] == ".":
+                right += 1
         if (
             left >= 0 and _is_token_character(decoded[left])
             or right < len(decoded) and _is_token_character(decoded[right])
