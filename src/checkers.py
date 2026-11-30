@@ -1,25 +1,10 @@
-import warnings
-from getpass import GetPassWarning, getpass
-
-
-def _read_sensitive_input(prompt, *, show_input=False):
-    if show_input:
-        try:
-            return input(prompt).strip()
-        except (EOFError, OSError):
-            print("Cannot read input. Please use an interactive terminal.")
-            return None
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", GetPassWarning)
-        try:
-            return getpass(prompt).strip()
-        except GetPassWarning:
-            print("Unable to securely read sensitive input; terminal echo is enabled.")
-            return None
-        except (EOFError, OSError):
-            print("Cannot read input securely. Please use an interactive terminal.")
-            return None
+def _read_sensitive_input(prompt, *, show_input=True):
+    """Read target input with normal terminal echo."""
+    try:
+        return input(prompt).strip()
+    except (EOFError, OSError):
+        print("Cannot read input. Please use an interactive terminal.")
+        return None
 
 
 def _run_email_check_menu(check, *, show_input=False):
