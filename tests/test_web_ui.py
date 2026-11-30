@@ -631,6 +631,39 @@ def test_unexpected_background_error_is_redacted(tmp_path, monkeypatch, caplog):
     assert "private exception" not in caplog.text
 
 
+def test_launch_idempotency_survives_fresh_service_instance(tmp_path, monkeypatch):
+    monkeypatch.setattr(web_ui, "BackgroundRuns", background_runs.BackgroundRuns)
+    payload = {"tool": "sherlock", "input": "alice", "authorized": True}
+    headers = {"Idempotency-Key": uuid.uuid4().hex}
+
+    first_server, first_url = _server(tmp_path, monkeypatch, Mock())
+    try:
+        status, first = _request(f"{first_url}/api/runs", payload, headers)
+        assert status == 202
+        detail = _wait_for_terminal_run(f"{first_url}/api/runs/{first['id']}")
+        assert detail["status"] == "success"
+    finally:
+        first_server.shutdown()
+        first_server.server_close()
+        first_server.run_service.close()
+
+    second_server, second_url = _server(tmp_path, monkeypatch, Mock())
+    try:
+        database_lookup = Mock(wraps=database.get_background_run_by_key)
+        monkeypatch.setattr(database, "get_background_run_by_key", database_lookup)
+
+        status, retry = _request(f"{second_url}/api/runs", payload, headers)
+
+        assert status == 202
+        assert retry["id"] == first["id"]
+        assert database_lookup.call_count == 1
+        assert len(database.list_tool_runs()) == 1
+    finally:
+        second_server.shutdown()
+        second_server.server_close()
+        second_server.run_service.close()
+
+
 def test_submission_idempotency_key_returns_existing_run(tmp_path, monkeypatch):
     server, base_url = _server(tmp_path, monkeypatch, Mock())
     starts = Mock(wraps=server.run_service._supervise)
