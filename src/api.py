@@ -106,7 +106,7 @@ def create_app(token):
                 return _error(start_response, "400 Bad Request", "invalid_query", str(exc))
             try:
                 run_id, status, _ = tool_runs.execute_tool_run_with_id(
-                    name, query, tools[name][1], sensitive_input=name == "holehe"
+                    name, query, tools[name][1]
                 )
             except tool_runs.UnexpectedToolError:
                 _LOG.exception("Unexpected sensitive tool failure")
@@ -128,7 +128,7 @@ def create_app(token):
             if run_id > 9223372036854775807:
                 return _error(start_response, "404 Not Found", "not_found", "Run not found.")
             try:
-                row = database.get_tool_run(run_id, redact_sensitive=True)
+                row = database.get_tool_run(run_id)
             except database.DATABASE_ERRORS:
                 return _error(start_response, "500 Internal Server Error", "storage_error",
                               "Could not retrieve the run.")
