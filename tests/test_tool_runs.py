@@ -5,7 +5,6 @@ import logging
 import os
 import signal
 import sqlite3
-import stat
 import subprocess
 import sys
 import time
@@ -15,7 +14,6 @@ from unittest.mock import Mock
 
 import pytest
 
-import checkers
 import main
 import tool_runs
 from data.utils import database
