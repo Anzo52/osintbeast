@@ -594,7 +594,9 @@ def test_run_ids_reject_sqlite_overflow(tmp_path, monkeypatch):
         database.export_tool_runs_json([oversized])
 
 
-def test_get_tool_result_includes_original_input(initialized_db):
+def test_get_tool_result_includes_original_input(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "saved-result.db"))
+    database.setup_database()
     result_id = database.save_tool_result(
         "holehe", "person@example.com", '[{"name": "Example", "exists": true}]'
     )
