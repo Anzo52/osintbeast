@@ -82,10 +82,10 @@ def create_app(config=None):
 
     @app.get("/api/results/<int:result_id>")
     def get_result(result_id):
-        result = database.get_tool_result(result_id, redact_sensitive=True)
+        result = database.get_tool_result(result_id)
         if result is None:
             return jsonify(error="Not found."), 404
-        public_fields = ("result_id", "tool", "result", "created_at")
+        public_fields = ("result_id", "tool", "input", "result", "created_at")
         return jsonify({field: result[field] for field in public_fields}), 200
 
     @app.errorhandler(HTTPException)

@@ -120,7 +120,7 @@ def _make_handler(tokens):
             try:
                 if self.path == "/api/runs":
                     rows = database.list_tool_runs(
-                        limit=100, redact_sensitive=True
+                        limit=100
                     )
                     keys = (
                         "id", "tool", "query", "status", "started_at",
@@ -129,7 +129,7 @@ def _make_handler(tokens):
                     payload = {"runs": [dict(zip(keys, row)) for row in rows]}
                 elif self.path == "/api/results":
                     rows = database.list_tool_results(
-                        limit=100, redact_sensitive=True
+                        limit=100, max_result_text_chars=16_384
                     )
                     keys = ("id", "tool", "query", "result", "created_at")
                     payload = {"results": [dict(zip(keys, row)) for row in rows]}

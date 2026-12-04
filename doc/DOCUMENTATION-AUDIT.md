@@ -26,7 +26,7 @@ Reviewed the repository Markdown inventory, README, `doc/` guides, repository-ba
 - `doc/WEB-INTERFACE.md`: browser UI, standalone API, Flask API, background service.
 - `doc/DATABASE.md`: SQLite/MySQL configuration and persistence.
 - `doc/SECURITY.md`: authorized use, sensitive input, tokens, network exposure.
-- `doc/data-retention-and-privacy.md`: stored data, redaction, retention, deletion.
+- `doc/data-retention-and-privacy.md`: stored data, retention, deletion.
 - `doc/OPERATIONS.md`: backup, restore, upgrades, and deployment operations.
 - `doc/DEVELOPMENT.md`: architecture, tests, contribution guidance.
 - `doc/ROADMAP.md`: remaining priorities.

@@ -163,13 +163,13 @@ def test_operator_can_launch_and_read_runs_and_results(api_server, monkeypatch):
     assert status == 200
     assert runs["runs"][0]["tool"] == "holehe"
     assert runs["runs"][0]["status"] == "success"
-    assert runs["runs"][0]["query"] == "[redacted]"
+    assert runs["runs"][0]["query"] == "person@example.com"
 
     status, results = send_request(
         api_server, "GET", "/api/results", token=OPERATOR_TOKEN
     )
     assert status == 200
-    assert results["results"][0]["query"] == "[redacted]"
+    assert results["results"][0]["query"] == "person@example.com"
     assert results["results"][0]["result"] == "checked person@example.com"
 
 
@@ -185,4 +185,4 @@ def test_result_api_preserves_findings_and_uses_bounded_defaults(api_server):
     assert payload["results"][0]["result"].startswith("report for x")
     assert payload["results"][0]["result"].endswith("… [truncated]")
     assert payload["results"][1]["result"] == "z" * (16384 - 13) + "… [truncated]"
-    assert all(row["query"] == "[redacted]" for row in payload["results"])
+    assert all(row["query"] in {"alice", "x" * 4097} for row in payload["results"])

@@ -9,7 +9,7 @@ This directory contains the authoritative project documentation. The repository 
 | Run the browser interface or understand HTTP APIs | [Web interface and APIs](WEB-INTERFACE.md) |
 | Configure SQLite or MySQL | [Database](DATABASE.md) |
 | Understand authorization, tokens, and security boundaries | [Security](SECURITY.md) |
-| Understand stored data, redaction, retention, and deletion | [Data retention and privacy](data-retention-and-privacy.md) |
+| Understand stored data, retention, and deletion | [Data retention and privacy](data-retention-and-privacy.md) |
 | Back up, restore, upgrade, or troubleshoot | [Operations](OPERATIONS.md) |
 | Contribute code and run tests | [Development](DEVELOPMENT.md) |
 | See planned work | [Roadmap](ROADMAP.md) |

@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 import holehe_integration
@@ -40,12 +42,18 @@ def test_invalid_email_does_not_run_holehe(monkeypatch):
 
 def test_holehe_uses_in_process_runner(monkeypatch):
     seen = []
-    monkeypatch.setattr(holehe_integration, "_run_holehe", lambda email: seen.append(email) or [{"name": "site"}])
+    monkeypatch.setattr(
+        holehe_integration, "_run_holehe",
+        lambda email: seen.append(email) or [
+            {"name": "positive", "exists": True},
+            {"name": "negative", "exists": False},
+        ],
+    )
 
     result = holehe_integration.run_holehe("user@example.com")
 
     assert seen == ["user@example.com"]
-    assert '"name": "site"' in result["output"]
+    assert json.loads(result["output"]) == [{"name": "positive", "exists": True}]
     # The integration intentionally avoids subprocesses, so the address never
     # appears in another process's argv/process listing.
     assert not hasattr(holehe_integration, "subprocess")

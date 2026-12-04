@@ -53,9 +53,7 @@ class Storage(Protocol):
         max_result_text_chars: int | None = None,
         *,
         include_truncation_status: bool = False,
-        max_query_text_chars: int | None = None,
     ) -> list[tuple[Any, ...]]: ...
-
     def start_tool_run(self, tool_name: str, query_text: str) -> int: ...
 
     def create_background_run(
@@ -218,16 +216,7 @@ class SQLiteStorage:
         max_result_text_chars: int | None = None,
         *,
         include_truncation_status: bool = False,
-        max_query_text_chars: int | None = None,
     ) -> list[tuple[Any, ...]]:
-        if max_query_text_chars is not None and (
-            not isinstance(max_query_text_chars, int)
-            or isinstance(max_query_text_chars, bool)
-            or max_query_text_chars < 1
-            or max_result_text_chars is None
-            or not include_truncation_status
-        ):
-            raise ValueError("max_query_text_chars requires a bounded redaction read")
         with closing(self.connect()) as conn:
             if max_result_text_chars is None:
                 rows = conn.execute(
@@ -235,59 +224,7 @@ class SQLiteStorage:
                        FROM ToolResults ORDER BY resultID DESC LIMIT ?""",
                     (limit,),
                 ).fetchall()
-                if include_truncation_status:
-                    return [(*row, False) for row in rows]
-                return rows
-            if max_query_text_chars is not None:
-                rows = conn.execute(
-                    """SELECT resultID, toolName,
-                              CASE
-                                  WHEN LENGTH(SUBSTR(queryText, ?, 1)) > 0
-                                  THEN NULL ELSE queryText
-                              END,
-                              SUBSTR(resultText, 1, ?),
-                              CASE WHEN LENGTH(SUBSTR(resultText, ?, 1)) > 0 THEN 1 ELSE 0 END,
-                              createdAt,
-                              CASE
-                                  WHEN LENGTH(SUBSTR(queryText, ?, 1)) > 0
-                                  THEN 1 ELSE 0
-                              END
-                       FROM ToolResults ORDER BY resultID DESC LIMIT ?""",
-                    (
-                        max_query_text_chars + 1,
-                        max_result_text_chars,
-                        max_result_text_chars + 1,
-                        max_query_text_chars + 1,
-                        limit,
-                    ),
-                ).fetchall()
-                return [
-                    (
-                        row[0],
-                        row[1],
-                        row[2],
-                        row[3],
-                        row[5],
-                        bool(row[4]),
-                        bool(row[6]),
-                    )
-                    for row in rows
-                ]
-            if include_truncation_status:
-                rows = conn.execute(
-                    """SELECT resultID, toolName, queryText,
-                              SUBSTR(resultText, 1, ?),
-                              CASE WHEN LENGTH(SUBSTR(resultText, ?, 1)) > 0 THEN 1 ELSE 0 END,
-                              createdAt
-                       FROM ToolResults ORDER BY resultID DESC LIMIT ?""",
-                    (max_result_text_chars, max_result_text_chars + 1, limit),
-                ).fetchall()
-                return [
-                    (row[0], row[1], row[2], row[3], row[5], bool(row[4]))
-                    for row in rows
-                ]
-            marker = "… [truncated]"[:max_result_text_chars]
-            prefix_length = max(0, max_result_text_chars - len(marker))
+                return [(*row, False) for row in rows] if include_truncation_status else rows
             rows = conn.execute(
                 """SELECT resultID, toolName, queryText,
                           SUBSTR(resultText, 1, ?),
@@ -296,18 +233,23 @@ class SQLiteStorage:
                    FROM ToolResults ORDER BY resultID DESC LIMIT ?""",
                 (max_result_text_chars, max_result_text_chars + 1, limit),
             ).fetchall()
-        return [
-            (
-                row[0],
-                row[1],
-                row[2],
-                None if row[3] is None else (
-                    row[3][:prefix_length] + marker if row[4] else row[3]
-                ),
-                row[5],
-            )
-            for row in rows
-        ]
+            if include_truncation_status:
+                return [
+                    (row[0], row[1], row[2], row[3], row[5], bool(row[4]))
+                    for row in rows
+                ]
+            marker = "… [truncated]"[:max_result_text_chars]
+            prefix_length = max(0, max_result_text_chars - len(marker))
+            return [
+                (
+                    row[0], row[1], row[2],
+                    None if row[3] is None else (
+                        row[3][:prefix_length] + marker if row[4] else row[3]
+                    ),
+                    row[5],
+                )
+                for row in rows
+            ]
 
     def start_tool_run(self, tool_name: str, query_text: str) -> int:
         with closing(self.connect()) as conn, conn:
@@ -993,16 +935,7 @@ class MySQLStorage:
         max_result_text_chars: int | None = None,
         *,
         include_truncation_status: bool = False,
-        max_query_text_chars: int | None = None,
     ) -> list[tuple[Any, ...]]:
-        if max_query_text_chars is not None and (
-            not isinstance(max_query_text_chars, int)
-            or isinstance(max_query_text_chars, bool)
-            or max_query_text_chars < 1
-            or max_result_text_chars is None
-            or not include_truncation_status
-        ):
-            raise ValueError("max_query_text_chars requires a bounded redaction read")
         try:
             with self._get_engine().connect() as connection:
                 if max_result_text_chars is None:
@@ -1014,43 +947,6 @@ class MySQLStorage:
                     if include_truncation_status:
                         rows = [(*row, False) for row in rows]
                 else:
-                    if max_query_text_chars is not None:
-                        rows = connection.exec_driver_sql(
-                            """SELECT resultID, toolName,
-                                      CASE
-                                          WHEN LENGTH(SUBSTR(queryText, %s, 1)) > 0
-                                          THEN NULL ELSE queryText
-                                      END,
-                                      SUBSTR(resultText, 1, %s),
-                                      CASE WHEN LENGTH(SUBSTR(resultText, %s, 1)) > 0
-                                           THEN 1 ELSE 0 END,
-                                      createdAt,
-                                      CASE
-                                          WHEN LENGTH(SUBSTR(queryText, %s, 1)) > 0
-                                          THEN 1 ELSE 0
-                                      END
-                               FROM ToolResults ORDER BY resultID DESC LIMIT %s""",
-                            (
-                                max_query_text_chars + 1,
-                                max_result_text_chars,
-                                max_result_text_chars + 1,
-                                max_query_text_chars + 1,
-                                limit,
-                            ),
-                        ).fetchall()
-                        rows = [
-                            (
-                                row[0],
-                                row[1],
-                                row[2],
-                                row[3],
-                                row[5],
-                                bool(row[4]),
-                                bool(row[6]),
-                            )
-                            for row in rows
-                        ]
-                        return self._normalize_rows(rows)
                     rows = connection.exec_driver_sql(
                         """SELECT resultID, toolName, queryText,
                                   SUBSTR(resultText, 1, %s),
@@ -1070,9 +966,7 @@ class MySQLStorage:
                         prefix_length = max(0, max_result_text_chars - len(marker))
                         rows = [
                             (
-                                row[0],
-                                row[1],
-                                row[2],
+                                row[0], row[1], row[2],
                                 None if row[3] is None else (
                                     row[3][:prefix_length] + marker if row[4] else row[3]
                                 ),

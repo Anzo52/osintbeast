@@ -217,15 +217,15 @@ def test_authorized_run_and_persisted_result_review(tmp_path, monkeypatch):
         )
         assert status == 202
         assert launched["status"] == "running"
-        assert launched["input"] == "[redacted]"
+        assert launched["input"] == "alice"
 
         status, running = _request(f"{base_url}/api/runs/{launched['id']}")
         assert status == 200
         assert running["status"] == "running"
-        assert running["input"] == "[redacted]"
+        assert running["input"] == "alice"
         detail = _wait_for_terminal_run(f"{base_url}/api/runs/{launched['id']}")
         assert detail["status"] == "success"
-        assert detail["input"] == "[redacted]"
+        assert detail["input"] == "alice"
         assert detail["result"] == f"alice: {output}"
         assert database.query_database(
             "SELECT toolName, queryText, resultText FROM ToolResults"
@@ -266,7 +266,7 @@ def test_shutdown_marks_active_runs_failed(tmp_path, monkeypatch, run_service):
         server.server_close()
 
 
-def test_web_run_views_redact_legacy_records_without_rewriting_them(
+def test_web_run_views_show_original_legacy_records_without_rewriting_them(
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "web.db"))
@@ -281,11 +281,11 @@ def test_web_run_views_redact_legacy_records_without_rewriting_them(
     try:
         status, recent = _request(f"{base_url}/api/runs")
         assert status == 200
-        assert recent[0]["input"] == "[redacted]"
+        assert recent[0]["input"] == "private@example.com"
         status, detail = _request(f"{base_url}/api/runs/{recent[0]['id']}")
         assert status == 200
-        assert detail["input"] == "[redacted]"
-        assert detail["error"] == "[redacted]"
+        assert detail["input"] == "private@example.com"
+        assert detail["error"] == "private%40example.com"
         assert database.query_database(
             "SELECT queryText, errorText FROM ToolRuns"
         ) == [("private@example.com", "private%40example.com")]
@@ -331,7 +331,7 @@ def test_pending_completion_recovers_after_persistence_failure(
         server.server_close()
 
 
-def test_holehe_target_is_hidden_in_metadata_but_visible_in_web_ui_result(
+def test_holehe_target_is_visible_in_metadata_and_web_ui_result(
     tmp_path, monkeypatch
 ):
     sensitive_value = "person@example.com"
@@ -350,11 +350,11 @@ def test_holehe_target_is_hidden_in_metadata_but_visible_in_web_ui_result(
         )
         assert status == 202
         detail = _wait_for_terminal_run(f"{base_url}/api/runs/{launched['id']}")
-        assert detail["input"] == "[redacted]"
+        assert detail["input"] == sensitive_value
         assert detail["result"] == f"Found {sensitive_value}"
         assert database.query_database(
             "SELECT queryText, resultText FROM ToolResults"
-        ) == [("[redacted]", f"Found {sensitive_value}")]
+        ) == [(sensitive_value, f"Found {sensitive_value}")]
     finally:
         server.shutdown()
         server.server_close()
@@ -612,7 +612,7 @@ def test_terminal_tool_error_is_available_for_review(tmp_path, monkeypatch):
         server.server_close()
 
 
-def test_unexpected_background_error_is_redacted(tmp_path, monkeypatch, caplog):
+def test_unexpected_background_error_is_reported(tmp_path, monkeypatch, caplog):
     runner = Mock(side_effect=Exception("private exception"))
     server, base_url = _server(tmp_path, monkeypatch, runner)
     try:
@@ -623,7 +623,7 @@ def test_unexpected_background_error_is_redacted(tmp_path, monkeypatch, caplog):
         assert status == 202
         detail = _wait_for_terminal_run(f"{base_url}/api/runs/{launched['id']}")
         assert detail["status"] == "failed"
-        assert detail["input"] == "[redacted]"
+        assert detail["input"] == "unexpected"
         assert detail["error"] == "sherlock failed unexpectedly (Exception)."
     finally:
         server.shutdown()
@@ -806,6 +806,83 @@ def test_browser_exposes_run_id_when_startup_failure_cannot_be_saved(tmp_path, m
         )
         assert status == 503
         assert body["id"] == run_id
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_helix_options_are_advertised_and_passed_to_background_service(tmp_path, monkeypatch):
+    monkeypatch.setenv("OSINTBEAST_OPERATOR_TOKEN", OPERATOR_TOKEN)
+    monkeypatch.setenv("OSINTBEAST_VIEWER_TOKEN", VIEWER_TOKEN)
+    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "helix-options.db"))
+    database.setup_database()
+    monkeypatch.setattr(
+        web_ui,
+        "RUNNABLE_TOOLS",
+        {"helix": ("username", web_ui.validate_helix_username, web_ui.run_helix)},
+    )
+    server = web_ui.create_server("127.0.0.1", 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    base_url = f"http://127.0.0.1:{server.server_port}"
+    try:
+        status, tools = _request(f"{base_url}/api/tools")
+        assert status == 200
+        helix = tools[0]
+        assert helix["name"] == "helix"
+        assert {field["name"] for field in helix["options"]} == {
+            "sources", "nsfw", "concurrency", "controls", "include_off",
+            "recover", "as_browser", "purpose",
+        }
+
+        run_id = database.start_tool_run("helix", "alice")
+        submit = Mock(return_value=run_id)
+        server.run_service.submit = submit
+        options = {
+            "sources": ["wmn", "maigret"],
+            "nsfw": True,
+            "concurrency": 20,
+            "controls": None,
+            "include_off": True,
+            "recover": False,
+            "as_browser": True,
+            "purpose": "authorized test",
+        }
+        status, launched = _request(
+            f"{base_url}/api/runs",
+            {"tool": "helix", "input": "alice", "options": options, "authorized": True},
+        )
+        assert status == 202
+        assert launched["input"] == "alice"
+        assert submit.call_args.kwargs["options"] == options
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_helix_options_are_validated_before_submission(tmp_path, monkeypatch):
+    monkeypatch.setenv("OSINTBEAST_OPERATOR_TOKEN", OPERATOR_TOKEN)
+    monkeypatch.setenv("OSINTBEAST_VIEWER_TOKEN", VIEWER_TOKEN)
+    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "invalid-helix-options.db"))
+    database.setup_database()
+    monkeypatch.setattr(
+        web_ui,
+        "RUNNABLE_TOOLS",
+        {"helix": ("username", web_ui.validate_helix_username, web_ui.run_helix)},
+    )
+    server = web_ui.create_server("127.0.0.1", 0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        submit = Mock()
+        server.run_service.submit = submit
+        status, body = _request(
+            f"http://127.0.0.1:{server.server_port}/api/runs",
+            {"tool": "helix", "input": "alice", "options": {"concurrency": 0}, "authorized": True},
+        )
+        assert status == 400
+        assert "concurrency" in body["error"]
+        submit.assert_not_called()
     finally:
         server.shutdown()
         server.server_close()

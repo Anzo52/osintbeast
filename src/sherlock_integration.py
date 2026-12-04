@@ -5,8 +5,6 @@ import threading
 import time
 from importlib.resources import as_file, files
 
-from tool_runs import redact_sensitive_data
-
 SHERLOCK_REQUEST_TIMEOUT_SECONDS = 15
 SHERLOCK_TIMEOUT_SECONDS = 300
 MAX_CONCURRENT_SHERLOCK_WORKERS = 2
@@ -66,6 +64,9 @@ def _search_worker(username: str, connection, search_function=None):
             status = result.get("status")
             if status is None:
                 raise RuntimeError(f"Sherlock returned a result without status for {site}.")
+            status_value = getattr(status.status, "value", status.status)
+            if str(status_value).casefold() != "claimed":
+                continue
             records.append({
                 "site": site,
                 "url": result.get("url_user", ""),
@@ -140,9 +141,7 @@ def run_sherlock(username: str, *, process_context=None, search_function=None) -
             raise RuntimeError(response["message"] or "Sherlock scan failed.")
         try:
             return json.dumps(
-                redact_sensitive_data(response["message"], username),
-                ensure_ascii=False,
-                indent=2,
+                response["message"], ensure_ascii=False, indent=2
             )
         except (TypeError, ValueError) as exc:
             raise RuntimeError("Sherlock returned results that could not be serialized.") from exc

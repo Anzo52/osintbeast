@@ -31,27 +31,27 @@ from tool_registry import get_supported_tools, is_tool_installed
 from tool_runs import execute_tool_run
 
 
-def main_menu(*, show_target_input=False):
+def main_menu():
     options = menu_ops()
     terminal_menu = TerminalMenu(options, title="OSINT Beast Main Menu")
     choice = terminal_menu.show()
 
-    actions = menu_actions(show_target_input=show_target_input)
+    actions = menu_actions()
     action = actions.get(choice) if isinstance(choice, int) else None
     if action:
         action()
 
-def menu_actions(*, show_target_input=False):
+def menu_actions():
     actions = {
         0: initialize_database,
         1: list_supported_tools,
         2: lambda: _download_tool_menu(download),
         3: lambda: _install_tool_menu(install),
-        4: lambda: _run_email_check_menu(run_holehe_check, show_input=show_target_input),
+        4: lambda: _run_email_check_menu(run_holehe_check),
         5: query_menu,
-        6: lambda: _run_username_check_menu(run_maigret_check, show_input=show_target_input),
-        7: lambda: _run_username_check_menu(run_helix_check, show_input=show_target_input),
-        8: lambda: _run_username_check_menu(run_sherlock_check, show_input=show_target_input),
+        6: lambda: _run_username_check_menu(run_maigret_check),
+        7: lambda: _run_username_check_menu(run_helix_check),
+        8: lambda: _run_username_check_menu(run_sherlock_check),
         9: lambda: (_ for _ in ()).throw(SystemExit(0)),
     }
     return actions
@@ -190,7 +190,7 @@ def show_run_history(tool_name=None, status=None, offset=0, cursor=None):
     try:
         runs = list_tool_runs(
             limit=21, offset=offset, tool_name=tool_name, status=status,
-            cursor=cursor, redact_sensitive=True,
+            cursor=cursor,
         )
     except (OSError, *database.DATABASE_ERRORS) as exc:
         print(f"Run history query failed: {exc}")
@@ -211,7 +211,7 @@ def show_run_history(tool_name=None, status=None, offset=0, cursor=None):
 
 def inspect_tool_run(run_id):
     try:
-        run = get_tool_run(run_id, redact_sensitive=True)
+        run = get_tool_run(run_id)
     except ValueError as exc:
         print(f"Could not inspect run: {exc}")
         return
@@ -279,18 +279,9 @@ def export_selected_runs():
     if not output_path:
         print("Export cancelled.")
         return
-    include_sensitive = input(
-        "Include sensitive input, result, and error text? [y/N]: "
-    ).strip().casefold() in {"y", "yes"}
-    if include_sensitive and os.name == "nt":
-        print(
-            "Sensitive exports are disabled on Windows because file permissions "
-            "are inherited from the destination directory."
-        )
-        return
     try:
         content = export_tool_runs_json(
-            run_ids, include_sensitive=include_sensitive
+            run_ids
         )
         _write_export_file(output_path, content)
     except (OSError, RuntimeError, ValueError, *database.DATABASE_ERRORS) as exc:
@@ -374,11 +365,6 @@ def _build_parser():
         prog="osintbeast",
         description="Run authorized OSINT workflows or start the interactive menu.",
     )
-    parser.add_argument(
-        "--show-target-input",
-        action="store_true",
-        help="show email and username input while typing in the interactive menu",
-    )
     commands = parser.add_subparsers(dest="command")
 
     initialize = commands.add_parser("init-db", help="initialize the local database")
@@ -460,9 +446,7 @@ def cli(argv=None):
     args = parser.parse_args(argv)
     if args.command is None:
         while True:
-            main_menu(show_target_input=args.show_target_input)
-    if args.show_target_input:
-        parser.error("--show-target-input is only available for the interactive menu")
+            main_menu()
     try:
         return args.handler(args)
     except (OSError, RuntimeError, ValueError, *database.DATABASE_ERRORS) as exc:

@@ -83,7 +83,7 @@ def test_create_and_get_run_delegates_to_shared_services(
     assert saved["status"] == 200
     assert saved["body"] == {
         "run_id": run_id, "tool": name,
-        "query": "[redacted]",
+        "query": normalized,
         "status": "success",
         "result": "report", "error": None,
         "started_at": saved["body"]["started_at"], "finished_at": saved["body"]["finished_at"],
@@ -92,7 +92,7 @@ def test_create_and_get_run_delegates_to_shared_services(
     assert database.list_tool_results()[0][3] == "report"
 
 
-def test_api_redacts_sensitive_input_but_preserves_result(client, monkeypatch):
+def test_api_preserves_original_input_and_result(client, monkeypatch):
     sensitive_value = "person@example.com"
     _replace_holehe_runner(monkeypatch, lambda value: f"Found {value}")
 
@@ -104,10 +104,10 @@ def test_api_redacts_sensitive_input_but_preserves_result(client, monkeypatch):
     run_id = response["body"]["run_id"]
     saved = client("GET", f"/runs/{run_id}")["body"]
 
-    assert saved["query"] == "[redacted]"
+    assert saved["query"] == sensitive_value
     assert saved["result"] == f"Found {sensitive_value}"
     assert database.list_tool_results()[0][2:4] == (
-        "[redacted]", f"Found {sensitive_value}"
+        sensitive_value, f"Found {sensitive_value}"
     )
 
 
@@ -154,7 +154,7 @@ def test_unexpected_sensitive_failure_is_logged_without_input(client, monkeypatc
     assert sensitive_value not in caplog.text
     assert "TypeError" in caplog.text
     saved = client("GET", "/runs/1")["body"]
-    assert saved["query"] == "[redacted]"
+    assert saved["query"] == sensitive_value
     assert saved["error"] == "holehe failed unexpectedly (TypeError)."
 
 
@@ -248,7 +248,7 @@ def test_json_recursion_error_is_reported_as_invalid_json(monkeypatch):
     assert b'"invalid_json"' in body
 
 
-def test_storage_errors_are_consistent_and_redacted(client, monkeypatch):
+def test_storage_errors_are_consistent(client, monkeypatch):
     monkeypatch.setattr(database, "start_tool_run", Mock(side_effect=sqlite3.OperationalError("private path")))
     response = client("POST", "/runs", {"tool": "maigret", "query": "user", "authorized": True})
     assert response["status"] == 500
@@ -260,7 +260,7 @@ def test_storage_errors_are_consistent_and_redacted(client, monkeypatch):
     assert "private path" not in str(response["body"])
 
 
-def test_unexpected_service_errors_are_redacted(client, monkeypatch):
+def test_unexpected_service_errors_are_sanitized(client, monkeypatch):
     monkeypatch.setattr(api.tool_runs, "execute_tool_run_with_id", Mock(side_effect=TypeError("private")))
     response = client("POST", "/runs", {"tool": "maigret", "query": "user", "authorized": True})
     assert response["status"] == 500

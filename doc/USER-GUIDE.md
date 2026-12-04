@@ -19,9 +19,9 @@ osintbeast check-username {maigret,helix,sherlock} USERNAME
 osintbeast query {runs,results}
 ```
 
-The `query` command selects a built-in view; it does not accept arbitrary SQL. Direct `check-email` and `check-username` commands put the target in the command line, where it may appear in shell history or process listings. Prefer the interactive menu's hidden-input prompt when confidentiality matters.
+The `query` command selects a built-in view; it does not accept arbitrary SQL. Direct `check-email` and `check-username` commands put the target in the command line, where it may appear in shell history or process listings. The interactive menu displays target input while typing. Avoid shared terminals and session recording when confidentiality matters.
 
-Interactive target input is hidden by default. To deliberately show input while typing, use `osintbeast --show-target-input` or `python src/main.py --show-target-input`. Visible input may be captured by terminal scrollback, screen sharing, or session recording.
+Interactive target input is displayed normally. Terminal scrollback, screen sharing, and session recording may capture it.
 
 ## Tool registry and integrations
 
@@ -42,15 +42,13 @@ Registry presence does not mean a tool can be run from the OSINT Beast menu. Ins
 
 Email checks use Holehe's email validator. Username validators accept ASCII letters, digits, dots, underscores, and hyphens. Maigret and Sherlock allow up to 100 characters; Helix allows up to 50 and an optional leading `@`.
 
-Coverage and behavior are controlled by upstream projects. A completed scan does not prove every site responded or that a reported match is accurate. Consult upstream documentation for current coverage and terms. Use only authorized targets.
+Coverage and behavior are controlled by upstream projects. The integrations show positive findings by default and omit routine negative site checks. Helix shows confirmed accounts and unconfirmed matches separately. A completed scan does not prove every site responded or that a reported match is accurate. Consult upstream documentation for current coverage and terms. Use only authorized targets.
 
 ## Run history and saved results
 
 Use **Query Database** to view recent runs and saved results. Run history supports filtering by tool and status, paging, and inspecting an individual run's result or error. The history menu can export selected run IDs as a UTF-8 JSON array.
 
-Exports redact `input`, `result`, and `error` fields by default. Explicitly opting in includes the values stored in the database. Sensitive exports are disabled on Windows because owner-only file permissions cannot be guaranteed there. On POSIX, exports are created with owner-only permissions. Exports do not overwrite an existing file.
-
-Successful result content is preserved so findings remain interpretable. It may contain the target identifier even when input metadata is redacted. Review every export before sharing it.
+Exports include the original `input`, `result`, and `error` fields stored in the database. On POSIX, exports are created with owner-only permissions. Exports do not overwrite an existing file. Review every export before sharing it.
 
 ## Troubleshooting
 

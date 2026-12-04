@@ -16,12 +16,18 @@ def _spawned_search(username):
     if username != "user":
         return {}
     status = types.SimpleNamespace(status="Claimed", context=None)
+    available = types.SimpleNamespace(status="Available", context=None)
     return {
         "Example": {
             "status": status,
             "url_user": f"https://example.test/{username}",
             "http_status": 200,
-        }
+        },
+        "NotFound": {
+            "status": available,
+            "url_user": f"https://example.test/{username}/missing",
+            "http_status": 404,
+        },
     }
 
 
@@ -118,8 +124,9 @@ def test_run_sherlock_uses_bundled_non_nsfw_sites(monkeypatch, tmp_path):
         )
     )
 
+    assert len(output) == 1
     assert output[0]["site"] == "Example"
-    assert output[0]["url"] == "https://example.test/[redacted]"
+    assert output[0]["url"] == "https://example.test/user"
     assert output[0]["status"] == "Claimed"
     assert seen["username"] == "user"
     assert seen["data_file_path"].endswith("resources/data.json")

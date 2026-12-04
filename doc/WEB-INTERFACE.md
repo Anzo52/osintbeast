@@ -36,7 +36,7 @@ All API routes require bearer authentication. Read operations accept operator or
 | `GET` | `/api/runs/{run_id}` | Retrieve run details |
 | `POST` | `/api/runs` | Submit an authorized run |
 
-The POST body is JSON with `tool`, `input`, and `authorized: true`. It also requires an `Idempotency-Key` header. Repeating the same key and request returns the existing run; reusing a key for a different request returns HTTP 409. Capacity exhaustion and some startup/persistence failures return HTTP 503. Request bodies are limited to 16 KiB.
+The POST body is JSON with `tool`, `input`, optional per-tool `options`, and `authorized: true`. It also requires an `Idempotency-Key` header. The `GET /api/tools` response includes each tool's option schema. The browser renders Helix controls for source selection, NSFW inclusion, concurrency, disabled sites, recovery retries, browser mode, and purpose. Tool output focuses on positive findings and omits routine negative checks. Helix shows confirmed accounts and unconfirmed matches separately. Repeating the same key and request returns the existing run; reusing a key for a different request returns HTTP 409. Capacity exhaustion and some startup/persistence failures return HTTP 503. Request bodies are limited to 16 KiB.
 
 ## Standalone API: `web_api`
 

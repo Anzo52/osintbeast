@@ -29,7 +29,7 @@ GitHub Actions runs tests and lint checks across declared Python versions. Check
 - `src/main.py`: CLI entry point, menu, and command parser.
 - `src/*_integration.py`: first-party wrappers and validators for external tools.
 - `src/tool_registry.py`: allowlisted tool metadata and reviewed repository URLs.
-- `src/tool_runs.py`: synchronous run execution, sensitive-process isolation, and redaction.
+- `src/tool_runs.py`: synchronous run execution and isolated worker handling.
 - `src/background_runs.py`: bounded background execution, cancellation, leases, recovery, and durable outcome spooling.
 - `src/web_ui.py`: authenticated loopback browser interface using background runs.
 - `src/web_api.py`: standalone role-based loopback HTTP API.
