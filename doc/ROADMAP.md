@@ -14,6 +14,21 @@ This roadmap describes planned work, not a release schedule. Completed capabilit
 - [x] Durable background-run state, outcome spool, recovery, and idempotent submission.
 - [x] Automated tests and CI across declared Python versions.
 
+## Product direction
+
+Evolve toward a browser-first workspace for authorized public-source research, with evidence review, source attribution, notes, relationship visualization and reports. Keep the CLI available for automation. Distinguish observations from identity claims; avoid indiscriminate aggregation of private information.
+
+Use a modular monolith, native-first shared capabilities and adapter-compatible specialized collectors. Preserve existing execution and storage infrastructure. These are planned capabilities, not current features.
+
+## Foundation milestones
+
+- [ ] Define a versioned result contract and normalization adapters (#167).
+- [ ] Add reusable terminal, browser, Markdown and JSON formatting (#168).
+- [ ] Extend declarative tool options beyond Helix after verifying supported APIs.
+- [ ] Consolidate browser and HTTP service boundaries incrementally.
+- [ ] Design evidence workspaces, provenance, retention and access controls before adding research workflows.
+- [ ] Evaluate native replacements individually for licensing, reliability and maintenance costs.
+
 ## Priorities
 
 ### 1. Reliability and maintainability

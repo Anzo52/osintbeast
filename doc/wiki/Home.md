@@ -16,7 +16,7 @@ This wiki is the navigation and conceptual overview layer. Detailed setup and op
 
 ## Core concepts
 
-OSINT Beast is an orchestration layer around third-party OSINT tools. It validates inputs, invokes supported integrations, and stores run metadata and results. It does not independently verify the truth of third-party findings.
+OSINT Beast currently orchestrates third-party OSINT tools. The planned browser-first, native-and-adapter architecture is described in the [roadmap](../ROADMAP.md). It validates inputs, invokes supported integrations, and stores run metadata and results. It does not independently verify the truth of third-party findings.
 
 The tool registry includes runnable integrations and tools that can only be discovered or downloaded. See [Tool registry and integrations](../USER-GUIDE.md#tool-registry-and-integrations).
 

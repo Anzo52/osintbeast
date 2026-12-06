@@ -42,6 +42,12 @@ GitHub Actions runs tests and lint checks across declared Python versions. Check
 
 Keep menu/input/output concerns separate from reusable services. Web routes must use narrow service and persistence operations; do not pass user-controlled SQL, table names, or query fragments into the storage layer.
 
+## Planned architecture
+
+Retain the modular monolith and existing execution and storage boundaries. Introduce versioned normalized results between collectors and presentation. Keep raw observations, provenance and diagnostics distinct from analytical claims. Render the same result contract in the CLI, browser and exports. Preserve legacy records and avoid database migrations without an explicit compatibility plan.
+
+Prefer native modules for shared application capabilities and external adapters for specialized collection. Review licenses and maintenance costs before adopting upstream code or datasets. Consolidate existing HTTP interfaces incrementally rather than adding another server. See the [roadmap](ROADMAP.md) for sequencing.
+
 ## Sensitive input and integrations
 
 Prefer supported in-process Python APIs. Sensitive inputs must not be placed in subprocess arguments, environment variables, logs, or echoed prompts. If an integration requires an external process, it must accept input over stdin or another private pipe before it can be safely integrated.

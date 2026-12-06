@@ -58,7 +58,7 @@ See [Installation](doc/INSTALLATION.md) for complete setup instructions.
 
 ## Project status and responsible use
 
-OSINT Beast is an orchestration layer around third-party tools, not a turnkey intelligence platform. A successful run does not prove that every external service was reachable, that results are complete, or that an identity match is correct.
+OSINT Beast currently orchestrates third-party tools. Its planned direction is a browser-first, modular research workspace with native capabilities and external adapters. See the [roadmap](doc/ROADMAP.md). It is not yet a turnkey intelligence platform. A successful run does not prove that every external service was reachable, that results are complete, or that an identity match is correct.
 
 Use the tools only for targets and data you are authorized to assess. Checks may disclose supplied identifiers to third-party services, and stored output may contain personal or sensitive information. Read [Security](doc/SECURITY.md) and [Data retention and privacy](doc/data-retention-and-privacy.md) before running checks or sharing results.
 
