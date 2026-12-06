@@ -13,6 +13,7 @@ The project is under active development. Start with the [documentation index](do
 - Filter and inspect run history and export selected runs to JSON.
 - Use an authenticated, loopback-only browser interface with bounded background runs.
 - Use a separate loopback-only bearer-token HTTP API.
+- Normalize existing integration output through an opt-in versioned Python result contract.
 
 A registry entry does not necessarily mean a tool can be run from OSINT Beast. Amass and Sublist3r are registered for discovery/download but do not have first-party run integrations. See [the user guide](doc/USER-GUIDE.md#tool-registry-and-integrations).
 
@@ -58,7 +59,7 @@ See [Installation](doc/INSTALLATION.md) for complete setup instructions.
 
 ## Project status and responsible use
 
-OSINT Beast currently orchestrates third-party tools. Its planned direction is a browser-first, modular research workspace with native capabilities and external adapters. See the [roadmap](doc/ROADMAP.md). It is not yet a turnkey intelligence platform. A successful run does not prove that every external service was reachable, that results are complete, or that an identity match is correct.
+OSINT Beast currently orchestrates third-party tools. Its planned direction is a browser-first, modular research workspace with native capabilities and external adapters. The [result contract](doc/DEVELOPMENT.md#normalized-results) is available to Python consumers; CLI, browser, API and exports still use their existing output formats. See the [roadmap](doc/ROADMAP.md). It is not yet a turnkey intelligence platform. A successful run does not prove that every external service was reachable, that results are complete, or that an identity match is correct.
 
 Use the tools only for targets and data you are authorized to assess. Checks may disclose supplied identifiers to third-party services, and stored output may contain personal or sensitive information. Read [Security](doc/SECURITY.md) and [Data retention and privacy](doc/data-retention-and-privacy.md) before running checks or sharing results.
 
