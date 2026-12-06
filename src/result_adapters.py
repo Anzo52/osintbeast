@@ -38,6 +38,8 @@ def normalize_result(
     if output is None:
         if status == "success":
             _malformed(result, "Successful run has no output.")
+        else:
+            result.normalization_status = "not_attempted"
         return result
     try:
         payload = json.loads(output, parse_constant=lambda _: (_ for _ in ()).throw(
@@ -69,8 +71,7 @@ def normalize_result(
 
 def _malformed(result, message):
     result.diagnostics.append(message)
-    if result.status == "success":
-        result.status = "partial"
+    result.normalization_status = "partial"
 
 
 def _add_records(result, records, classification, uncertainty):

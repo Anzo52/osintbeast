@@ -2,6 +2,8 @@
 
 OSINT Beast contains multiple HTTP-facing modules. They are separate implementations with different routes and authentication models. Do not mix their configuration examples.
 
+The opt-in Python [normalized result contract](DEVELOPMENT.md#normalized-results) does not change these HTTP responses. Normalized endpoints and shared rendering are future work; current result fields retain their existing formats.
+
 ## Browser interface: `web_ui`
 
 The browser interface is the primary interactive web experience. It uses the background-run service and provides a local UI for launching checks and reviewing recent runs.

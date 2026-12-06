@@ -5,6 +5,7 @@ import pytest
 import helix_integration
 import holehe_integration
 import maigret_integration
+from data.utils import database
 from result_adapters import normalize_result
 from result_schema import Finding, NormalizedResult
 
@@ -39,6 +40,7 @@ def test_normalizes_and_round_trips_integration_output(tool, outputs):
         finished_at="2026-01-01T00:01:00Z", raw_output_ref="run:42",
     )
     assert result.status == "success"
+    assert result.normalization_status == "complete"
     assert result.raw_output == raw
     assert result.raw_output_ref == "run:42"
     assert result.findings[0].source_tool == tool
@@ -70,7 +72,8 @@ def test_empty_helix_output():
 @pytest.mark.parametrize("output", ["", "{", "null", "{}", "[NaN]"])
 def test_malformed_output_is_preserved_and_marked_partial(output):
     result = normalize_result("sherlock", output)
-    assert result.status == "partial"
+    assert result.status == "success"
+    assert result.normalization_status == "partial"
     assert result.raw_output == output
     assert result.diagnostics
 
@@ -81,6 +84,7 @@ def test_partial_results_keep_good_findings_and_original_status(outputs):
         "helix", json.dumps(outputs["helix"]), status="timed_out", error="timeout"
     )
     assert result.status == "timed_out"
+    assert result.normalization_status == "partial"
     assert result.errors == ["timeout"]
     assert len(result.findings) == 2
     assert result.diagnostics
@@ -90,25 +94,26 @@ def test_partial_results_keep_good_findings_and_original_status(outputs):
 def test_missing_output_does_not_change_non_success_status(status):
     result = normalize_result("holehe", None, status=status, error="synthetic failure")
     assert result.status == status
+    assert result.normalization_status == "not_attempted"
     assert result.errors == ["synthetic failure"]
     assert result.raw_output is None
 
 
 def test_missing_success_output_and_bad_records_are_not_matches():
-    assert normalize_result("holehe", None).status == "partial"
+    assert normalize_result("holehe", None).normalization_status == "partial"
     result = normalize_result("holehe", '[{"name":"Example","exists":false}, 4]')
-    assert result.status == "partial"
+    assert result.normalization_status == "partial"
     assert not result.findings
     assert len(result.diagnostics) == 2
     result = normalize_result("maigret", '[{"site":"Example","status":"Available"}]')
     assert not result.findings
-    assert result.status == "partial"
+    assert result.normalization_status == "partial"
 
 
 def test_missing_helix_section_keeps_other_findings(outputs):
     del outputs["helix"]["unconfirmed"]
     result = normalize_result("helix", json.dumps(outputs["helix"]))
-    assert result.status == "partial"
+    assert result.normalization_status == "partial"
     assert len(result.findings) == 1
 
 
@@ -158,3 +163,21 @@ def test_adapters_accept_existing_runner_outputs_without_changing_them(monkeypat
         assert normalized.raw_output == output
         assert normalized.status == "success"
         assert len(normalized.findings) == 1
+
+
+def test_normalization_does_not_change_historical_database_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DB_FILE", str(tmp_path / "history.db"))
+    database.setup_database()
+    raw = '[{"site":"Example","url":"https://example.test/sample","status":"Claimed","error":null}]'
+    run_id = database.start_tool_run("sherlock", "sample")
+    database.finish_tool_run(run_id, "success", result_text=raw)
+    before = database.get_tool_run(run_id)
+    _, tool, _, status, output, error, started_at, finished_at = before
+    result = normalize_result(
+        tool, output, status=status, error=error, started_at=started_at,
+        finished_at=finished_at, raw_output_ref=f"run:{run_id}",
+    )
+    assert result.findings[0].source_name == "Example"
+    assert result.raw_output == raw
+    assert result.started_at == started_at
+    assert database.get_tool_run(run_id) == before

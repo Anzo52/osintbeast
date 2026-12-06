@@ -53,6 +53,7 @@ class NormalizedResult:
     tool: str
     status: RunStatus
     schema_version: str = SCHEMA_VERSION
+    normalization_status: Literal["complete", "partial", "not_attempted"] = "complete"
     findings: list[Finding] = field(default_factory=list)
     started_at: str | None = None
     finished_at: str | None = None
@@ -67,6 +68,8 @@ class NormalizedResult:
             raise ValueError(f"Unsupported result schema version: {self.schema_version!r}")
         if not isinstance(self.tool, str) or not self.tool or self.status not in _STATUSES:
             raise ValueError("Invalid tool or run status.")
+        if self.normalization_status not in {"complete", "partial", "not_attempted"}:
+            raise ValueError("Invalid normalization status.")
         if not isinstance(self.findings, list) or not all(
             isinstance(item, Finding) for item in self.findings
         ):

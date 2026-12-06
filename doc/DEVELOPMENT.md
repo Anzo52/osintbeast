@@ -35,6 +35,7 @@ GitHub Actions runs tests and lint checks across declared Python versions. Check
 - `src/web_api.py`: standalone role-based loopback HTTP API.
 - `src/web.py`: separate Flask compatibility API.
 - `src/backend_services.py`: narrow application service boundary.
+- `src/result_schema.py` and `src/result_adapters.py`: versioned result contract and opt-in adapters.
 - `data/utils/storage.py`: SQLite and MySQL storage implementations.
 - `data/utils/database.py`: database configuration and persistence functions.
 - `data/schemas/`: SQLite and MySQL schemas.
@@ -42,9 +43,29 @@ GitHub Actions runs tests and lint checks across declared Python versions. Check
 
 Keep menu/input/output concerns separate from reusable services. Web routes must use narrow service and persistence operations; do not pass user-controlled SQL, table names, or query fragments into the storage layer.
 
+## Normalized results
+
+`result_schema.NormalizedResult` and `Finding` are dataclasses with `to_dict`, `to_json`, `from_dict` and `from_json` on the result. Version `1.0` is the only supported version; deserialization rejects missing or unsupported versions. The contract contains the tool, original run status, normalization status (`complete`, `partial`, or `not_attempted`), findings, start and finish timestamps, errors, warnings, diagnostics, raw output and an optional caller-supplied raw-output reference. Timestamps are text supplied by the caller, preferably ISO 8601 with a timezone; missing values are null, not inferred. A finding contains a classification, uncertainty, source tool, source name, optional URL and observation timestamp, and original record details.
+
+Use `result_adapters.normalize_result(tool, output, *, status="success", started_at=None, finished_at=None, error=None, raw_output_ref=None)` with `helix`, `maigret`, `sherlock`, or `holehe`. Pass the integration's returned JSON text (for Holehe, its `output` field), or the untruncated `resultText` of a historical run. Pass its actual status, timestamps and error separately when available. The adapter does not execute tools or access the database. For example:
+
+```python
+from result_adapters import normalize_result
+
+result = normalize_result("holehe", '[{"name":"Example","exists":true}]')
+assert result.findings[0].uncertainty == "unverified"
+payload = result.to_json()
+```
+
+Tool-reported matches are `reported_match`/`unverified`; Helix's unconfirmed entries are `unconfirmed_match`/`unconfirmed`. Neither is an identity claim, including Helix's tool-confirmed accounts. Native collectors can construct `NormalizedResult` and `Finding` directly, supplying source attribution, actual timestamps and diagnostics. Reserve `identity_claim`/`independently_verified` for independently verified claims with supporting provenance in details; the model cannot itself verify them. Never promote a tool match merely because a tool reported it.
+
+Malformed output or records yield diagnostics and partial normalization while preserving the original run status and any usable findings. Missing output on a non-successful run is `not_attempted`; an empty valid list is complete, not proof of absence. Raw output is the integration's existing filtered output, not necessarily the complete upstream response; omitted negative checks and tool diagnostics cannot be recovered. The raw reference is an opaque caller-provided identifier, not automatically dereferenced. Output, references, finding details, and diagnostics may contain sensitive data; protect them like existing stored results.
+
+Existing execution, storage, historical records, CLI and HTTP responses are unchanged. Normalization is opt-in and does not migrate or rewrite records. A capped or truncated saved-result listing is not a reliable normalization input. No formatter or normalized HTTP endpoint is implemented yet.
+
 ## Planned architecture
 
-Retain the modular monolith and existing execution and storage boundaries. Introduce versioned normalized results between collectors and presentation. Keep raw observations, provenance and diagnostics distinct from analytical claims. Render the same result contract in the CLI, browser and exports. Preserve legacy records and avoid database migrations without an explicit compatibility plan.
+Retain the modular monolith and existing execution and storage boundaries. Keep raw observations, provenance and diagnostics distinct from analytical claims. Render the same result contract in the CLI, browser and exports in future work. Preserve legacy records and avoid database migrations without an explicit compatibility plan.
 
 Prefer native modules for shared application capabilities and external adapters for specialized collection. Review licenses and maintenance costs before adopting upstream code or datasets. Consolidate existing HTTP interfaces incrementally rather than adding another server. See the [roadmap](ROADMAP.md) for sequencing.
 

@@ -46,6 +46,8 @@ The storage interface supports structured OSINT records, tool catalog metadata, 
 
 The database is not encrypted or redacted by OSINT Beast. Submitted inputs, results, and errors are stored as supplied. Treat it as sensitive plain-text data.
 
+The opt-in [normalized result contract](DEVELOPMENT.md#normalized-results) reads existing integration output without changing database schemas or historical records. It is not automatically persisted; existing run and saved-result formats remain unchanged. Normalize full result text rather than a capped listing. Raw output and references in normalized results can also be sensitive.
+
 The lower-level `query_database` helper is read-only. It is not a general-purpose write interface. Do not expose arbitrary SQL or database connections through web routes. Use parameterized, purpose-specific persistence operations.
 
 OSINT Beast does not automatically expire records. See [Data retention and privacy](data-retention-and-privacy.md) for cleanup procedures and limitations, and [Operations](OPERATIONS.md) for backup and restore.
