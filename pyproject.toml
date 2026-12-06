@@ -63,6 +63,8 @@ py-modules = [
     "main",
     "maigret_integration",
     "menu_utils",
+    "result_adapters",
+    "result_schema",
     "sherlock_integration",
     "tool_runs",
     "tool_registry",
