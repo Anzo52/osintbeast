@@ -4,9 +4,9 @@ The canonical roadmap is maintained in [doc/ROADMAP.md](../ROADMAP.md). This wik
 
 Current direction:
 
-1. Improve reliability and maintainability of run and persistence services.
-2. Improve the existing local browser UI.
-3. Expand integrations only when input and execution boundaries are safe.
+1. Establish normalized results and reusable formatting while preserving run and persistence services.
+2. Evolve the local browser UI into a research workspace with evidence review and reporting.
+3. Retain external adapters and evaluate native capabilities where justified.
 4. Establish schema migration, packaging, and release practices.
 
 See the [full roadmap](../ROADMAP.md) for current priorities and non-goals.
