@@ -10,3 +10,5 @@ Before running a check:
 4. Inputs, results, and errors are stored and displayed as supplied. Review results before sharing them.
 
 See [Security](../SECURITY.md) and [Data retention and privacy](../data-retention-and-privacy.md) for handling requirements.
+
+The opt-in [normalized result contract](../DEVELOPMENT.md#normalized-results) describes reported matches as unverified observations. Existing check output is unchanged.

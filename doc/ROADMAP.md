@@ -13,6 +13,7 @@ This roadmap describes planned work, not a release schedule. Completed capabilit
 - [x] Standalone role-based loopback HTTP API.
 - [x] Durable background-run state, outcome spool, recovery, and idempotent submission.
 - [x] Automated tests and CI across declared Python versions.
+- [x] Opt-in versioned result contract and adapters for the four runnable integrations.
 
 ## Product direction
 
@@ -22,7 +23,7 @@ Use a modular monolith, native-first shared capabilities and adapter-compatible 
 
 ## Foundation milestones
 
-- [ ] Define a versioned result contract and normalization adapters (#167).
+- [x] Define a versioned result contract and normalization adapters (#167).
 - [ ] Add reusable terminal, browser, Markdown and JSON formatting (#168).
 - [ ] Extend declarative tool options beyond Helix after verifying supported APIs.
 - [ ] Consolidate browser and HTTP service boundaries incrementally.
@@ -47,7 +48,7 @@ Use a modular monolith, native-first shared capabilities and adapter-compatible 
 
 ### 3. OSINT workflow capabilities
 
-- [ ] Normalize third-party outputs into structured findings with source, confidence, and timestamps.
+- [ ] Integrate normalized observations into presentation and storage workflows without treating matches as verified identities.
 - [ ] Add integrations only when input handling, process isolation, timeouts, and output persistence are adequately tested.
 - [ ] Evaluate Sublist3r and Amass integrations; neither currently has a first-party run action.
 - [ ] Add configurable workflow composition without exposing arbitrary command execution or SQL.

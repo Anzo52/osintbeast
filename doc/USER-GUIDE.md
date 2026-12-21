@@ -44,6 +44,8 @@ Email checks use Holehe's email validator. Username validators accept ASCII lett
 
 Coverage and behavior are controlled by upstream projects. The integrations show positive findings by default and omit routine negative site checks. Helix shows confirmed accounts and unconfirmed matches separately. A completed scan does not prove every site responded or that a reported match is accurate. Consult upstream documentation for current coverage and terms. Use only authorized targets.
 
+An opt-in Python [normalized result contract](DEVELOPMENT.md#normalized-results) represents these as unverified tool observations, not verified identities. It does not change the current CLI output or establish coverage of omitted checks.
+
 ## Run history and saved results
 
 Use **Query Database** to view recent runs and saved results. Run history supports filtering by tool and status, paging, and inspecting an individual run's result or error. The history menu can export selected run IDs as a UTF-8 JSON array.
